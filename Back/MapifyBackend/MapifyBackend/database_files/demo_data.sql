@@ -12,34 +12,42 @@ VALUES (1, 'Cool Ash Rush', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 7, 'F
        (10, 'Skopos Double Trouble Hold', 'https://www.youtube.com/watch?v=ZZ5LpwO-An4', 12, 'Swap between shells to hold two angles at once — attackers never know which one is live.');
 
 INSERT OR IGNORE INTO strat_categories(strat_id, category_id)
-VALUES (1, 1),
-       (2, 3),
-       (3, 5),
-       (4, 1),
-       (4, 11),
-       (5, 12),
-       (6, 13),
-       (6, 3),
-       (7, 8),
-       (7, 14),
-       (8, 14),
-       (8, 5),
-       (9, 6),
-       (9, 16),
-       (10, 5),
-       (10, 14);
+SELECT r.column1, r.column2
+FROM (VALUES
+    (1, 1, 'Cool Ash Rush'),
+    (2, 3, 'Thermite breach'),
+    (3, 5, 'Lesion 2f setup'),
+    (4, 1, 'Nokk Silent Kitchen Push'),
+    (4, 11, 'Nokk Silent Kitchen Push'),
+    (5, 12, 'Buck Vertical Mayhem'),
+    (6, 13, 'Thermite Exothermic Execute'),
+    (6, 3, 'Thermite Exothermic Execute'),
+    (7, 8, 'Doc Stim Anchor Clinic'),
+    (7, 14, 'Doc Stim Anchor Clinic'),
+    (8, 14, 'Azami Kiba Fortress'),
+    (8, 5, 'Azami Kiba Fortress'),
+    (9, 6, 'Lesion Gu Mine Parade'),
+    (9, 16, 'Lesion Gu Mine Parade'),
+    (10, 5, 'Skopos Double Trouble Hold'),
+    (10, 14, 'Skopos Double Trouble Hold')
+) AS r
+JOIN strats s ON s.id = r.column1 AND s.name = r.column3;
 
 INSERT OR IGNORE INTO strat_operators(strat_id, operator_id)
-VALUES (1, 1),
-       (2, 4),
-       (3, 6),
-       (4, 2),
-       (5, 3),
-       (6, 4),
-       (7, 5),
-       (8, 7),
-       (9, 6),
-       (10, 8);
+SELECT r.column1, r.column2
+FROM (VALUES
+    (1, 1, 'Cool Ash Rush'),
+    (2, 4, 'Thermite breach'),
+    (3, 6, 'Lesion 2f setup'),
+    (4, 2, 'Nokk Silent Kitchen Push'),
+    (5, 3, 'Buck Vertical Mayhem'),
+    (6, 4, 'Thermite Exothermic Execute'),
+    (7, 5, 'Doc Stim Anchor Clinic'),
+    (8, 7, 'Azami Kiba Fortress'),
+    (9, 6, 'Lesion Gu Mine Parade'),
+    (10, 8, 'Skopos Double Trouble Hold')
+) AS r
+JOIN strats s ON s.id = r.column1 AND s.name = r.column3;
 
 INSERT OR IGNORE INTO pending_strat_submissions(id, name, video_url, map_id, description)
 VALUES (1, 'Nokk silent push', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 1, 'Flank with Nokk and catch defenders off guard on Oregon.'),
@@ -50,17 +58,25 @@ VALUES (1, 'Nokk silent push', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 1,
        (6, 'Lesion deep roam', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 7, 'Place Gu mines and waste attacker time on Coastline.');
 
 INSERT OR IGNORE INTO pending_strat_submission_categories(submission_id, category_id)
-VALUES (1, 1),
-       (2, 4),
-       (3, 3),
-       (4, 8),
-       (5, 5),
-       (6, 6);
+SELECT r.column1, r.column2
+FROM (VALUES
+    (1, 1, 'Nokk silent push'),
+    (2, 4, 'Buck vertical clear'),
+    (3, 3, 'Thermite garage breach'),
+    (4, 8, 'Doc anchor hold'),
+    (5, 5, 'Azami barricade setup'),
+    (6, 6, 'Lesion deep roam')
+) AS r
+JOIN pending_strat_submissions s ON s.id = r.column1 AND s.name = r.column3;
 
 INSERT OR IGNORE INTO pending_strat_submission_operators(submission_id, operator_id)
-VALUES (1, 2),
-       (2, 3),
-       (3, 4),
-       (4, 5),
-       (5, 7),
-       (6, 6);
+SELECT r.column1, r.column2
+FROM (VALUES
+    (1, 2, 'Nokk silent push'),
+    (2, 3, 'Buck vertical clear'),
+    (3, 4, 'Thermite garage breach'),
+    (4, 5, 'Doc anchor hold'),
+    (5, 7, 'Azami barricade setup'),
+    (6, 6, 'Lesion deep roam')
+) AS r
+JOIN pending_strat_submissions s ON s.id = r.column1 AND s.name = r.column3;

@@ -97,6 +97,10 @@ public class DatabaseSeedingTests : IDisposable
 
         Assert.Equal("User strat at demo id", await Scalar<string>("SELECT name FROM strats WHERE id = 1"));
         Assert.Equal("User submission at demo id", await Scalar<string>("SELECT name FROM pending_strat_submissions WHERE id = 1"));
+        Assert.Equal(0, await Scalar<int>("SELECT COUNT(*) FROM strat_categories WHERE strat_id = 1"));
+        Assert.Equal(0, await Scalar<int>("SELECT COUNT(*) FROM strat_operators WHERE strat_id = 1"));
+        Assert.Equal(0, await Scalar<int>("SELECT COUNT(*) FROM pending_strat_submission_categories WHERE submission_id = 1"));
+        Assert.Equal(0, await Scalar<int>("SELECT COUNT(*) FROM pending_strat_submission_operators WHERE submission_id = 1"));
     }
 
     [Fact]
