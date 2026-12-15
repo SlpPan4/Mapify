@@ -202,24 +202,20 @@ test('More filters expands to reveal bombsite, category, operator and search', a
   await expect(page).toHaveURL(/[?&]q=basement/)
 })
 
-// 10. Constructor is out of the main nav, reachable in the menu, and /constructor
-// still opens directly.
-test('Constructor is hidden from the main nav but /constructor works directly and via menu', async ({
-  page,
-}) => {
+// 10. Constructor is absent from navigation, while its direct route stays available.
+test('Constructor is hidden from navigation but /constructor works directly', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('.nav > a.nav-link')).toHaveText(['Home', 'Library', 'Submit'])
   await expect(page.locator('.nav > a.nav-link', { hasText: 'Constructor' })).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Menu' }).click()
-  await page.getByRole('link', { name: 'Constructor' }).click()
-  await expect(page).toHaveURL(/\/constructor$/)
-  await expect(page.locator('h1.page-title')).toHaveText('Strategy constructor')
-  await expect(page.locator('.map-tile')).toHaveCount(5)
+  await expect(page.getByRole('link', { name: 'Offline' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Constructor' })).toHaveCount(0)
 
   await page.goto('/constructor')
   await expect(page.locator('h1.page-title')).toHaveText('Strategy constructor')
   await expect(page.locator('.wizard-step.current')).toHaveText('1. Map')
+  await expect(page.locator('.map-tile')).toHaveCount(5)
 })
 
 // 11. Offline stays accessible through a keyboard-operable compact menu.
