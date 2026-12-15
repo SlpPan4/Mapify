@@ -30,6 +30,7 @@ MapifyBackend/
 │   ├── CategoriesController.cs
 │   ├── MapsController.cs
 │   ├── OperatorsController.cs
+│   ├── ReferenceController.cs
 │   ├── StratsController.cs
 │   └── SubmissionsController.cs
 ├── database_files/
@@ -49,6 +50,7 @@ MapifyBackend/
 │       ├── CategoryService.cs
 │       ├── MapService.cs
 │       ├── OperatorService.cs
+│       ├── ReferenceService.cs
 │       ├── StratService.cs
 │       └── SubmissionService.cs
 └── Utility/
@@ -92,7 +94,7 @@ MapifyBackend.IntegrationTests/
 ### Dependency Injection Lifetimes
 
 - `DatabaseService` — Singleton
-- `StratService`, `CategoryService`, `MapService`, `OperatorService`, `SubmissionService` — Scoped
+- `StratService`, `CategoryService`, `MapService`, `OperatorService`, `BombsiteService`, `SubmissionService`, `ReferenceService` — Scoped
 
 ## Build, Run, and Test
 
@@ -144,6 +146,7 @@ All controllers live under `/api`:
 
 - `/api/strats` — read/create/delete strats, get strats by category/map/operator, assign/remove categories, enriched summaries
 - `/api/maps` — read all maps, read one map with its bombsites
+- `/api/reference` — public combined payload: all maps with bombsites, categories, and operators (4 queries total, no per-map N+1)
 - `/api/categories` — read/create/delete categories
 - `/api/operators` — read operators, assign/remove operators from strats
 - `/api/submissions` — public user submissions

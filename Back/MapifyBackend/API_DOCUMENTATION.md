@@ -1,6 +1,6 @@
 # Mapify Backend API Documentation
 
-Updated: 2026-10-01
+Updated: 2026-12-15
 
 Base URL during local development depends on the ASP.NET launch profile, usually `http://localhost:{port}`. All endpoints below are relative to that base URL and return JSON.
 
@@ -766,6 +766,55 @@ Response `404 Not Found`:
   "error": "Map by id 999 not found"
 }
 ```
+
+## Reference Data
+
+### Get Combined Reference Data
+
+`GET /api/reference`
+
+Public endpoint (no `X-Api-Key` required). Returns all filter reference data in a single response: every map with its bombsites, all categories, and all operators. This replaces the initial-load sequence of `GET /api/maps` + one `GET /api/maps/{id}` per map + `GET /api/categories` + `GET /api/operators` (previously ~27 requests on a 23-map database).
+
+Response `200 OK`:
+
+```json
+{
+  "status": 200,
+  "data": {
+    "maps": [
+      {
+        "id": 1,
+        "name": "Oregon",
+        "bombsites": [
+          {
+            "id": 1,
+            "mapId": 1,
+            "name": "Site A"
+          }
+        ]
+      }
+    ],
+    "categories": [
+      {
+        "id": 1,
+        "name": "Rush",
+        "side": "Attack"
+      }
+    ],
+    "operators": [
+      {
+        "id": 1,
+        "name": "Ash",
+        "side": "Attack"
+      }
+    ]
+  },
+  "message": null,
+  "error": null
+}
+```
+
+Together with `GET /api/strats/summary`, the public PWA loads all data needed for the Home and Library filters in two requests.
 
 ## Admin Maps & Bombsites
 
@@ -1573,6 +1622,7 @@ Read endpoints:
 - `GET /api/strats/maps/byname/{mapName}`
 - `GET /api/maps`
 - `GET /api/maps/{id}`
+- `GET /api/reference` (combined maps + bombsites + categories + operators for initial load)
 - `GET /api/categories`
 - `GET /api/categories/{id}`
 - `GET /api/categories/category_name/{id}`

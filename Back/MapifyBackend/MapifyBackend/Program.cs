@@ -19,6 +19,7 @@ builder.Services.AddScoped<OperatorService>();
 builder.Services.AddScoped<MapService>();
 builder.Services.AddScoped<BombsiteService>();
 builder.Services.AddScoped<SubmissionService>();
+builder.Services.AddScoped<ReferenceService>();
 
 // add Cors and controllers support
 string[] allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
