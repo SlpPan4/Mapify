@@ -417,6 +417,17 @@ public class DatabaseService
     }
 
     /// <summary>
+    /// Retrieves all bombsites across all maps in a single query.
+    /// </summary>
+    /// <returns>A list of all <see cref="Bombsite"/> objects.</returns>
+    public async Task<List<Bombsite>> GetAllBombsites()
+    {
+        await using SqliteConnection db = await GetConnectionAsync();
+        string sql = "SELECT id, map_id AS mapId, name FROM bombsites ORDER BY id";
+        return (await db.QueryAsync<Bombsite>(sql)).ToList();
+    }
+
+    /// <summary>
     /// Adds a new bombsite to a map. The name is stored exactly as provided (trimmed).
     /// </summary>
     /// <param name="mapId">The ID of the map the bombsite belongs to.</param>

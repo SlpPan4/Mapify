@@ -159,6 +159,7 @@ function toDetail(s: SeedStrat) {
 export interface CapturedSubmissions {
   strats: Record<string, unknown>[]
   categories: Record<string, unknown>[]
+  requests: string[]
 }
 
 const envelope = (data: unknown, status = 200) => ({
@@ -170,7 +171,7 @@ const envelope = (data: unknown, status = 200) => ({
 const notFound = (error: string) => ({ status: 404, data: null, message: null, error })
 
 async function installApiMock(page: Page): Promise<CapturedSubmissions> {
-  const captured: CapturedSubmissions = { strats: [], categories: [] }
+  const captured: CapturedSubmissions = { strats: [], categories: [], requests: [] }
   let nextSubmissionId = 1000
 
   // A registered service worker would serve cached API responses while
@@ -185,9 +186,22 @@ async function installApiMock(page: Page): Promise<CapturedSubmissions> {
     const request = route.request()
     const path = new URL(request.url()).pathname
     if (!path.startsWith('/api/')) return route.fallback()
+    captured.requests.push(`${request.method()} ${path}`)
     const respond = (body: unknown, status = 200) =>
       route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 
+    if (request.method() === 'GET' && path === '/api/reference') {
+      return respond(
+        envelope({
+          maps: MAPS.map((m) => ({
+            ...m,
+            bombsites: BOMBSITES.filter((b) => b.mapId === m.id),
+          })),
+          categories: CATEGORIES,
+          operators: OPERATORS,
+        }),
+      )
+    }
     if (request.method() === 'GET' && path === '/api/maps') {
       return respond(envelope(MAPS))
     }
@@ -266,7 +280,7 @@ export const test = base.extend<{ api: CapturedSubmissions }>({
     await use(page)
   },
   api: async ({ page }, use) => {
-    await use(capturedByPage.get(page) ?? { strats: [], categories: [] })
+    await use(capturedByPage.get(page) ?? { strats: [], categories: [], requests: [] })
   },
 })
 
@@ -299,6 +313,7 @@ export async function warmDetailAndOfflineChunks(page: Page): Promise<void> {
   await page.locator('.map-tile', { hasText: 'Coastline' }).click()
   await page.locator('a.strat-card', { hasText: 'Cool Ash Rush' }).click()
   await expect(page).toHaveURL(/\/strats\/1$/)
+  await page.getByRole('button', { name: 'Menu' }).click()
   await page.getByRole('link', { name: 'Offline' }).click()
   await expect(page).toHaveURL(/\/offline$/)
 }

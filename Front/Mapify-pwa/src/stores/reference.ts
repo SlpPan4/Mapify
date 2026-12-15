@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { getCategories, getMap, getMaps, getOperators } from '@/api/client'
+import { getReference } from '@/api/client'
 import type { Category, MapWithBombsites, Operator, Side } from '@/types'
 
 export const useReferenceStore = defineStore('reference', {
@@ -31,18 +31,10 @@ export const useReferenceStore = defineStore('reference', {
       this.loading = true
       this.error = null
       try {
-        const [maps, categories, operators] = await Promise.all([
-          getMaps(),
-          getCategories(),
-          getOperators(),
-        ])
-        // GET /api/maps has no bombsites; fetch each map's detail. A map whose
-        // detail fetch fails still appears, just without bombsite options.
-        this.maps = await Promise.all(
-          maps.map((m) => getMap(m.id).catch(() => ({ ...m, bombsites: [] }))),
-        )
-        this.categories = categories
-        this.operators = operators
+        const reference = await getReference()
+        this.maps = reference.maps
+        this.categories = reference.categories
+        this.operators = reference.operators
         this.loaded = true
       } catch (e) {
         this.error = e instanceof Error ? e.message : 'Failed to load reference data'

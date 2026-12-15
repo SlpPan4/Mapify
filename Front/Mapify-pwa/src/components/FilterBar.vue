@@ -1,23 +1,27 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useFiltersStore } from '@/stores/filters'
 import { useReferenceStore } from '@/stores/reference'
 import { SIDES, type Side } from '@/types'
 
 // 'full' shows every control (library browsing); 'match' is the home funnel:
 // the map comes from the map grid, so the select is hidden, and the
-// remaining controls appear only once a map is chosen.
+// remaining controls sit inside a collapsed-by-default "More filters" panel.
 const props = withDefaults(defineProps<{ variant?: 'full' | 'match' }>(), { variant: 'full' })
+const emit = defineEmits<{
+  sideSelected: [side: Side | null]
+}>()
 
 const filters = useFiltersStore()
 const reference = useReferenceStore()
+const moreFiltersOpen = ref(false)
 
 const maps = computed(() => reference.maps)
 const selectedMap = computed(() => reference.mapById(filters.mapId))
 const bombsites = computed(() => selectedMap.value?.bombsites ?? [])
 const categories = computed(() => reference.categoriesForSide(filters.side))
 const operators = computed(() => reference.operatorsForSide(filters.side))
-const showAdvanced = computed(() => props.variant === 'full' || filters.mapId !== null)
+const showAdvanced = computed(() => props.variant === 'full' || moreFiltersOpen.value)
 
 function numberOrNull(event: Event): number | null {
   const value = (event.target as HTMLSelectElement).value
@@ -25,7 +29,9 @@ function numberOrNull(event: Event): number | null {
 }
 
 function onSide(side: Side) {
-  filters.setSide(filters.side === side ? null : side)
+  const nextSide = filters.side === side ? null : side
+  filters.setSide(nextSide)
+  emit('sideSelected', nextSide)
 }
 </script>
 
@@ -60,7 +66,40 @@ function onSide(side: Side) {
       </select>
     </div>
 
-    <template v-if="showAdvanced">
+    <div v-if="props.variant === 'match'" class="filter-group filter-more-toggle">
+      <button
+        type="button"
+        class="btn more-filters-btn"
+        :aria-expanded="moreFiltersOpen"
+        aria-controls="more-filters-panel"
+        @click="moreFiltersOpen = !moreFiltersOpen"
+      >
+        <span>More filters</span>
+        <svg
+          class="chevron"
+          :class="{ open: moreFiltersOpen }"
+          width="14"
+          height="14"
+          viewBox="0 0 16 16"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M4 6l4 4 4-4"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="square"
+          />
+        </svg>
+      </button>
+    </div>
+
+    <div
+      v-if="showAdvanced"
+      id="more-filters-panel"
+      class="filter-advanced-panel"
+      :class="{ collapsible: props.variant === 'match' }"
+    >
       <slot name="advanced-heading" />
       <div class="filter-group">
         <label for="filter-bombsite">Bombsite</label>
@@ -119,9 +158,9 @@ function onSide(side: Side) {
           @input="filters.setQuery(($event.target as HTMLInputElement).value)"
         />
       </div>
-    </template>
+    </div>
 
-    <div class="filter-group" style="flex: 0 0 auto">
+    <div class="filter-group filter-clear">
       <button
         type="button"
         class="btn btn-ghost"

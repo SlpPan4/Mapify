@@ -22,6 +22,7 @@ MapifyBackend/
 │   ├── CategoriesController.cs
 │   ├── MapsController.cs
 │   ├── OperatorsController.cs
+│   ├── ReferenceController.cs          # Combined public filter reference data
 │   ├── StratsController.cs
 │   └── SubmissionsController.cs
 ├── database_files/
@@ -87,6 +88,7 @@ All endpoints live under `/api`. Full request/response details are in [`API_DOCU
 - `GET /api/strats/maps/byname/{mapName}`
 - `GET /api/maps` — list maps
 - `GET /api/maps/{id}` — map with its bombsites
+- `GET /api/reference` — combined reference payload: all maps with bombsites, categories, and operators
 - `GET /api/categories`
 - `GET /api/categories/{id}`
 - `GET /api/operators`

@@ -17,6 +17,12 @@ export interface MapWithBombsites extends GameMap {
   bombsites: Bombsite[]
 }
 
+export interface ReferenceData {
+  maps: MapWithBombsites[]
+  categories: Category[]
+  operators: Operator[]
+}
+
 export interface Category {
   id: number
   name: string

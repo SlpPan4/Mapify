@@ -37,6 +37,15 @@ public class BombsiteService
     }
 
     /// <summary>
+    /// Retrieves all bombsites across all maps in one call.
+    /// </summary>
+    /// <returns>A list of all bombsites.</returns>
+    public async Task<List<Bombsite>> GetAllBombsites()
+    {
+        return await _db.GetAllBombsites();
+    }
+
+    /// <summary>
     /// Adds a new bombsite to a map.
     /// </summary>
     /// <param name="mapId">The ID of the map the bombsite belongs to.</param>
