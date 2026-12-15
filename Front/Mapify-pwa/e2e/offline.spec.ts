@@ -67,6 +67,7 @@ test('a never-opened strategy shows an offline notice', async ({ page }) => {
   await expect(page.locator('.banner-offline')).toBeVisible()
 
   // Client-side navigation to a strategy that was never fully opened.
+  await page.getByRole('button', { name: 'Change map' }).click()
   await page.locator('.map-tile', { hasText: 'Consulate' }).click()
   await page.locator('a.strat-card', { hasText: 'Thermite breach' }).click()
   await expect(page).toHaveURL(/\/strats\/2$/)

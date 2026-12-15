@@ -33,12 +33,12 @@ test('selecting a map narrows the library to that map', async ({ page }) => {
 // Rule 1.2 — only official maps from the system can be selected.
 test('the map overview contains only the official seeded maps', async ({ page }) => {
   await openHome(page)
-  await expect(page.locator('.map-tile')).toHaveText([
-    'Oregon',
-    'Consulate',
+  await expect(page.locator('.map-tile-name')).toHaveText([
     'Clubhouse',
-    'Border',
     'Coastline',
+    'Consulate',
+    'Oregon',
+    'Border',
   ])
 })
 
@@ -56,6 +56,7 @@ test('the bombsite choice is unavailable until a map is picked', async ({ page }
 test('a map offers only its own bombsites', async ({ page }) => {
   await openHome(page)
   await page.locator('.map-tile', { hasText: 'Oregon' }).click()
+  await page.getByRole('button', { name: 'More filters' }).click()
   await expect(page.getByLabel('Bombsite').locator('option')).toHaveText([
     'All sites',
     '2F Main Dorms Hall / 2F Kids Dormitory',
@@ -72,6 +73,7 @@ test('choosing a bombsite narrows to the site, clearing it shows the whole map',
 }) => {
   await openHome(page)
   await page.locator('.map-tile', { hasText: 'Oregon' }).click()
+  await page.getByRole('button', { name: 'More filters' }).click()
   await page
     .getByLabel('Bombsite')
     .selectOption({ label: 'B Laundry Room / B Supply Room' })
@@ -164,10 +166,12 @@ test('name search is partial and case-insensitive', async ({ page }) => {
 test('search combines with the active map choice', async ({ page }) => {
   await openHome(page)
   await page.locator('.map-tile', { hasText: 'Clubhouse' }).click()
+  await page.getByRole('button', { name: 'More filters' }).click()
   await page.getByLabel('Search by name').fill('setup')
   await expect(stratCard(page, 'Lesion 2f setup')).toBeVisible()
 
   // "Cool Ash Rush" exists, but not on Border.
+  await page.getByRole('button', { name: 'Change map' }).click()
   await page.locator('.map-tile', { hasText: 'Border' }).click()
   await page.getByLabel('Search by name').fill('ash')
   await expect(page.locator('.empty-state')).toContainText(
@@ -189,6 +193,7 @@ test('map, side and strategy are reached in three decisions', async ({ page }) =
 test('empty results offer clearing the choices', async ({ page }) => {
   await openHome(page)
   await page.locator('.map-tile', { hasText: 'Coastline' }).click()
+  await page.getByRole('button', { name: 'More filters' }).click()
   await page.getByLabel('Operator').selectOption({ label: 'Skopos' })
   await expect(page.locator('.empty-state')).toContainText(
     'No strategy matches your current choices',
@@ -202,6 +207,7 @@ test('empty results offer clearing the choices', async ({ page }) => {
 test('empty results offer proposing the strategy with the map pre-filled', async ({ page }) => {
   await openHome(page)
   await page.locator('.map-tile', { hasText: 'Coastline' }).click()
+  await page.getByRole('button', { name: 'More filters' }).click()
   await page.getByLabel('Operator').selectOption({ label: 'Skopos' })
 
   await page.getByRole('button', { name: 'Propose this strategy' }).click()
@@ -217,12 +223,15 @@ test('the last used map and side are remembered across visits', async ({ page })
   await page.getByRole('button', { name: 'Attack', exact: true }).click()
 
   await page.reload()
-  await expect(page.locator('.map-tile.active')).toHaveText('Oregon')
+  await expect(page.locator('.map-selected-name')).toHaveText('Oregon')
   await expect(page.getByRole('button', { name: 'Attack', exact: true })).toHaveClass(
     /active-attack/,
   )
   await expect(stratCard(page, 'Dorms default')).toBeVisible()
   await expect(stratCard(page, 'Basement anchor setup')).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Change map' }).click()
+  await expect(page.locator('.map-tile.active')).toContainText('Oregon')
 })
 
 // Rule 12.2 — the remembered context can be discarded.
@@ -233,6 +242,7 @@ test('clearing the choices also forgets the remembered context', async ({ page }
 
   await page.getByRole('button', { name: 'Clear all' }).click()
   await page.reload()
+  await expect(page.locator('.map-tile')).toHaveCount(5)
   await expect(page.locator('.map-tile.active')).toHaveCount(0)
   await expect(page.locator('a.strat-card')).toHaveCount(5)
 })
@@ -243,6 +253,7 @@ test('narrowing is mirrored into the URL query', async ({ page }) => {
   await page.locator('.map-tile', { hasText: 'Oregon' }).click()
   await expect(page).toHaveURL(/[?&]map=1/)
 
+  await page.getByRole('button', { name: 'More filters' }).click()
   await page.getByLabel('Search by name').fill('ash')
   await expect(page).toHaveURL(/[?&]q=ash/)
 })

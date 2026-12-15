@@ -5,6 +5,7 @@ import type {
   GameMap,
   MapWithBombsites,
   Operator,
+  ReferenceData,
   StratDetail,
   StratSubmissionPayload,
   StratSummary,
@@ -60,6 +61,10 @@ export function getCategories(): Promise<Category[]> {
 
 export function getOperators(): Promise<Operator[]> {
   return apiFetch<Operator[]>('/api/operators')
+}
+
+export function getReference(): Promise<ReferenceData> {
+  return apiFetch<ReferenceData>('/api/reference')
 }
 
 export function getStratSummaries(): Promise<StratSummary[]> {
