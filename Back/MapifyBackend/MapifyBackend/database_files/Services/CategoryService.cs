@@ -1,3 +1,4 @@
+using MapifyBackend.Utility;
 using MapifyBackend.Utility.Enums;
 
 namespace MapifyBackend.database_files;
@@ -45,8 +46,26 @@ public class CategoryService
     /// <returns>The ID of the newly created category.</returns>
     public async Task<int> AddCategory(string name, Side side)
     {
+        if (await _db.CategoryNameExists(name))
+            throw new ConflictException($"Category name '{name}' already exists");
+
         Category category = new Category(name, side);
         return await _db.AddCategory(category);
+    }
+
+    public async Task<bool> UpdateCategory(int id, string name, Side side)
+    {
+        Category? existing = await _db.GetCategoryById(id);
+        if (existing == null) return false;
+
+        if (await _db.CategoryNameExists(name, id))
+            throw new ConflictException($"Category name '{name}' already exists");
+
+        if (existing.Side != side && await _db.IsCategoryUsed(id))
+            throw new ConflictException(
+                "Cannot change category side while it is used by a public strat or pending submission");
+
+        return await _db.UpdateCategory(new Category(id, name, side));
     }
 
     /// <summary>

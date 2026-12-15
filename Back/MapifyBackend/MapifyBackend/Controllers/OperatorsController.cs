@@ -1,5 +1,8 @@
 using MapifyBackend.database_files;
+using MapifyBackend.Utility;
 using MapifyBackend.Utility.Api;
+using MapifyBackend.Utility.DTOs;
+using MapifyBackend.Utility.Enums;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
@@ -66,6 +69,74 @@ public class OperatorsController : ControllerBase
             return NotFound(ApiResponse.NotFound("Operator not found"));
 
         return Ok(ApiResponse.Success(new { id }));
+    }
+
+    [HttpPost]
+    [ProducesResponseType(StatusCodes.Status201Created, Type = typeof(ApiResponse<object>))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest, Type = typeof(ApiResponse<object>))]
+    [ProducesResponseType(StatusCodes.Status409Conflict, Type = typeof(ApiResponse<object>))]
+    public async Task<IActionResult> Create([FromBody] OperatorRequest request)
+    {
+        try
+        {
+            InputValidator.ValidateOperatorRequest(request);
+            Side side = Enum.Parse<Side>(request.Side);
+            int operatorId = await _service.AddOperator(request.Name, side);
+            return Created($"/api/operators/{operatorId}", ApiResponse.Created(new { operatorId }, "Operator added"));
+        }
+        catch (ValidationException ex)
+        {
+            return BadRequest(ApiResponse.BadRequest(ex.Message));
+        }
+        catch (ConflictException ex)
+        {
+            return Conflict(ApiResponse.Failure(StatusCodes.Status409Conflict, ex.Message));
+        }
+    }
+
+    [HttpPut("{id:int}")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ApiResponse))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest, Type = typeof(ApiResponse<object>))]
+    [ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(ApiResponse<object>))]
+    [ProducesResponseType(StatusCodes.Status409Conflict, Type = typeof(ApiResponse<object>))]
+    public async Task<IActionResult> Update(int id, [FromBody] OperatorRequest request)
+    {
+        try
+        {
+            InputValidator.ValidateOperatorRequest(request);
+            Side side = Enum.Parse<Side>(request.Side);
+            if (!await _service.UpdateOperator(id, request.Name, side))
+                return NotFound(ApiResponse.NotFound($"Operator by ID {id} was not found"));
+
+            return Ok(ApiResponse.SuccessMessage("Operator updated"));
+        }
+        catch (ValidationException ex)
+        {
+            return BadRequest(ApiResponse.BadRequest(ex.Message));
+        }
+        catch (ConflictException ex)
+        {
+            return Conflict(ApiResponse.Failure(StatusCodes.Status409Conflict, ex.Message));
+        }
+    }
+
+    [HttpDelete("{id:int}")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ApiResponse))]
+    [ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(ApiResponse<object>))]
+    [ProducesResponseType(StatusCodes.Status409Conflict, Type = typeof(ApiResponse<object>))]
+    public async Task<IActionResult> Delete(int id)
+    {
+        try
+        {
+            if (!await _service.DeleteOperator(id))
+                return NotFound(ApiResponse.NotFound($"Operator by ID {id} was not found"));
+
+            return Ok(ApiResponse.SuccessMessage("Operator deleted"));
+        }
+        catch (ConflictException ex)
+        {
+            return Conflict(ApiResponse.Failure(StatusCodes.Status409Conflict, ex.Message));
+        }
     }
 
     /// <summary>

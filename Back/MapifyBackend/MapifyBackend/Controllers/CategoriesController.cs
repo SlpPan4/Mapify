@@ -75,9 +75,39 @@ public class CategoriesController : ControllerBase
         {
             return BadRequest(ApiResponse.BadRequest(ex.Message));
         }
+        catch (ConflictException ex)
+        {
+            return Conflict(ApiResponse.Failure(StatusCodes.Status409Conflict, ex.Message));
+        }
         catch (Exception)
         {
             return BadRequest(ApiResponse.BadRequest("Error adding category"));
+        }
+    }
+
+    [HttpPut("{id:int}")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ApiResponse))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest, Type = typeof(ApiResponse<object>))]
+    [ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(ApiResponse<object>))]
+    [ProducesResponseType(StatusCodes.Status409Conflict, Type = typeof(ApiResponse<object>))]
+    public async Task<IActionResult> Update(int id, [FromBody] CategoryRequest request)
+    {
+        try
+        {
+            InputValidator.ValidateCategoryRequest(request);
+            Side side = Enum.Parse<Side>(request.Side);
+            if (!await _categoryService.UpdateCategory(id, request.Name, side))
+                return NotFound(ApiResponse.NotFound($"Category by ID {id} was not found"));
+
+            return Ok(ApiResponse.SuccessMessage("Category updated"));
+        }
+        catch (ValidationException ex)
+        {
+            return BadRequest(ApiResponse.BadRequest(ex.Message));
+        }
+        catch (ConflictException ex)
+        {
+            return Conflict(ApiResponse.Failure(StatusCodes.Status409Conflict, ex.Message));
         }
     }
 

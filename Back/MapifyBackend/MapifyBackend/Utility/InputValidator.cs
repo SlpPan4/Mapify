@@ -78,9 +78,21 @@ public static class InputValidator
 
     public static void ValidateCategoryRequest(CategoryRequest request)
     {
-        ValidateString(request.Name, "Name", 100);
-        ValidateString(request.Side, "Side", 7);
-        if (request.Side != "Attack" && request.Side != "Defense")
+        ValidateReferenceRequest(request.Name, request.Side);
+        request.Name = request.Name.Trim();
+    }
+
+    public static void ValidateOperatorRequest(OperatorRequest request)
+    {
+        ValidateReferenceRequest(request.Name, request.Side);
+        request.Name = request.Name.Trim();
+    }
+
+    private static void ValidateReferenceRequest(string name, string side)
+    {
+        ValidateString(name, "Name", 100);
+        ValidateString(side, "Side", 7);
+        if (side != "Attack" && side != "Defense")
         {
             throw new ValidationException("Side must be only 'Attack' or 'Defense'");
         }
