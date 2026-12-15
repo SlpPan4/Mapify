@@ -36,7 +36,9 @@ MapifyBackend/
 ├── database_files/
 │   ├── DatabaseInitializer.cs              # Runs schema script on startup, applies column migrations, seeds bombsites
 │   ├── DatabaseService.cs                  # All Dapper/SQLite data access
-│   ├── mainschema.sql                      # Schema + seed data
+│   ├── mainschema.sql                      # Table DDL only
+│   ├── reference_data.sql                  # Maps, current operators/categories (always seeded)
+│   ├── demo_data.sql                       # Demo strats, pending submissions, and relations
 │   ├── Entities/                           # Plain domain models
 │   │   ├── Bombsite.cs
 │   │   ├── Category.cs
@@ -71,14 +73,18 @@ MapifyBackend/
 
 MapifyBackend.IntegrationTests/
 ├── ControllerTestsBase.cs                  # Per-test WebApplicationFactory setup; Client sends X-Api-Key by default
-├── CustomWebApplicationFactory.cs          # Isolated temp-database factory; overrides AdminApi:Key with a test key
+├── CustomWebApplicationFactory.cs          # Isolated temp database; explicit test key and Seeding:IncludeDemo setting
 ├── HttpResponseMessageExtensions.cs        # Test JSON helpers (includes enum converter)
 ├── AdminAuthTests.cs                       # API-key middleware coverage (401 / public routes)
 ├── AdminMapsControllerTests.cs             # Admin map/bombsite CRUD + API-key coverage
 ├── CategoriesControllerTests.cs
+├── CategoryManagementTests.cs              # Category update, uniqueness, side safety, API key
+├── DatabaseSeedingTests.cs                 # Demo/reference modes, idempotency, user-data preservation
 ├── MapsControllerTests.cs
 ├── OperatorsControllerTests.cs
+├── OperatorManagementTests.cs              # Operator CRUD, usage guards, API key
 ├── StratsControllerTests.cs
+├── VideoUrlValidationTests.cs              # Valid/invalid URLs on every strat mutation, no DB writes
 ├── SubmissionsControllerTests.cs
 └── SubmissionsRateLimitTests.cs           # Rate-limit policy coverage (429)
 ```
@@ -86,7 +92,7 @@ MapifyBackend.IntegrationTests/
 ## Runtime Architecture
 
 1. `Program.cs` builds the web app, registers services, applies the `AppCors` policy (origins from `Cors:AllowedOrigins`), enables rate limiting (`UseRateLimiter`), registers `ApiKeyAuthMiddleware`, and maps controllers.
-2. On startup, `DatabaseInitializer.EnsureDatabaseCreated()` runs `mainschema.sql` against `database.db` in the application base directory, creating tables and seeding maps, operators, categories, and a few sample strats. The script runs in a single transaction with `busy_timeout` so parallel initializers (e.g. integration tests) cannot interleave; on failure the app fails fast and the database file is left untouched.
+2. On startup, `DatabaseInitializer.EnsureDatabaseCreated()` applies `mainschema.sql` (DDL only) and `reference_data.sql` (maps, current operators/categories), then seeds generic bombsites. It applies `demo_data.sql` only when demo seeding is enabled. All scripts and column migrations run in one transaction with `busy_timeout`; on failure the app fails fast and the database file is left untouched.
 3. `DatabaseService` is registered as a singleton and opens a new `SqliteConnection` per operation, enabling `PRAGMA FOREIGN_KEYS = ON` each time.
 4. Service classes are registered as scoped and contain the application logic between controllers and `DatabaseService`.
 5. Controllers accept JSON requests, call validators/services, and return JSON responses.
@@ -147,8 +153,8 @@ All controllers live under `/api`:
 - `/api/strats` — read/create/delete strats, get strats by category/map/operator, assign/remove categories, enriched summaries
 - `/api/maps` — read all maps, read one map with its bombsites
 - `/api/reference` — public combined payload: all maps with bombsites, categories, and operators (4 queries total, no per-map N+1)
-- `/api/categories` — read/create/delete categories
-- `/api/operators` — read operators, assign/remove operators from strats
+- `/api/categories` — read/create/update/delete categories
+- `/api/operators` — read/create/update/delete operators, assign/remove operators from strats
 - `/api/submissions` — public user submissions
   - `POST /api/submissions/strats`
   - `POST /api/submissions/categories`
@@ -171,8 +177,10 @@ See `API_DOCUMENTATION.md` for full request/response details.
 - **API-key authentication** is implemented in `Utility/Api/ApiKeyAuthMiddleware.cs`: admin submission routes and all mutating requests to `/api/strats`, `/api/categories`, `/api/operators` require the `X-Api-Key` header. The key comes from `AdminApi:Key` (env var `AdminApi__Key`); in Development it falls back to the public dev key `mapify-dev-admin-key` from `appsettings.Development.json`, and outside Development the app fails fast if the key is missing or equals the dev key. The key is resolved after `builder.Build()` so `ConfigureAppConfiguration` overrides in tests apply.
 - **Rate limiting** protects the public submission POSTs (`POST /api/submissions/strats`, `POST /api/submissions/categories`) via the named policy `submissions` (`Microsoft.AspNetCore.RateLimiting`, fixed window per client IP). Limits come from `RateLimiting:Submissions` (`PermitLimit`, `WindowSeconds`; defaults 10 per 60 s) and are resolved from DI per request so tests can override them. Over-limit requests get `429`.
 - **CORS** uses the named policy `AppCors`: origins come from `Cors:AllowedOrigins`; an empty list means allow-all in Development and deny-by-default in Production.
-- **Database is file-based SQLite** (`database.db`) created in the app output folder. It is re-initialized every startup by running `mainschema.sql` (the script uses `CREATE TABLE IF NOT EXISTS` and `INSERT OR IGNORE`, so existing data is preserved).
-- **`mainschema.sql` is the source of truth** for schema and seed data. If you change the schema, update this file and consider whether existing seed data needs adjustment.
+- **Database is file-based SQLite** (`database.db`) created in the app output folder. Startup initialization uses `CREATE TABLE IF NOT EXISTS`, transactional non-destructive column migrations, and `INSERT OR IGNORE`, so existing data is preserved and repeated runs do not create duplicates.
+- **Schema and content seeds are separate:** `mainschema.sql` contains only DDL; `reference_data.sql` contains environment-independent reference content; `demo_data.sql` contains demo strats/submissions and their relations. Generic bombsites are seeded by `DatabaseInitializer.SeedBombsites`.
+- **Demo seeding is explicit and safe by default:** `Seeding:IncludeDemo` (environment variable `Seeding__IncludeDemo`) controls `demo_data.sql`. Development defaults to `true` and sets it explicitly in `appsettings.Development.json`; integration tests set it explicitly in `CustomWebApplicationFactory`; outside Development an omitted setting defaults to `false`. Production data is created at runtime through the admin/public APIs, not loaded from a SQL fixture.
+- Disabling demo seeding never deletes existing rows. Old demo records in an existing database are retained, and IDs are never used as a reason to delete or replace user data. For a clean production database, start with a new empty volume.
 
 ## Security Considerations
 
@@ -194,9 +202,10 @@ See `API_DOCUMENTATION.md` for full request/response details.
 
 ### Change the database schema
 
-1. Edit `MapifyBackend/database_files/mainschema.sql`.
-2. If tables are new, Dapper queries in `DatabaseService.cs` will need matching SELECT/INSERT/UPDATE methods.
-3. Rebuild and run; `DatabaseInitializer` will apply the script on startup.
+1. Edit `MapifyBackend/database_files/mainschema.sql` for DDL only. Keep reference changes in `reference_data.sql` and optional demo fixtures in `demo_data.sql`.
+2. If structural changes require migration, add a transactional, non-destructive, idempotent step to `DatabaseInitializer`; do not introduce EF Core or a heavy migration framework.
+3. If tables are new, Dapper queries in `DatabaseService.cs` will need matching SELECT/INSERT/UPDATE methods.
+4. Rebuild and run; `DatabaseInitializer` will apply the scripts and migrations on startup without deleting user content.
 
 ### Add tests
 

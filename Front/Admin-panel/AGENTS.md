@@ -10,9 +10,9 @@ Mapify Admin Panel — одностраничное веб-приложение 
 - просмотра дашборда с pending-заявками и общей статистикой;
 - модерации заявок на стратки и категории (approve / reject / просмотр);
 - управления стратками (CRUD, привязка категорий, оперативников и бомбсайтов);
-- управления категориями (create/delete, редактирование пока не поддерживается бэкендом);
-- управления картами и их бомбсайтами (CRUD; удаление карты запрещено, если к ней привязаны стратки);
-- просмотра оперативников (placeholder-страница).
+- category management (create/edit/delete, including protected side changes);
+- map and bombsite management (CRUD; map deletion is blocked while strats reference it);
+- operator management (view/create/edit/delete, with loading/empty/error states and protected deletion/side changes).
 
 Бэкенд — отдельный ASP.NET Core проект, расположенный в `C:/prog/Mapify/Back/MapifyBackend`. Фронтенд общается с ним по REST API.
 
@@ -74,6 +74,7 @@ C:/prog/Mapify/Front/Admin-panel
         │   ├── StatusBadge.vue
         │   ├── StratFormModal.vue
         │   ├── CategoryFormModal.vue
+        │   ├── OperatorFormModal.vue
         │   ├── MapFormModal.vue
         │   ├── SubmissionDetailSlideOver.vue
         │   ├── VideoPlayer.vue
@@ -133,7 +134,7 @@ npm run dev
 | `/strats` | `StratsView` | список страток, создание/редактирование/удаление |
 | `/strats/:id` | `StratDetailView` | детальная карточка стратки |
 | `/categories` | `CategoriesView` | управление категориями |
-| `/operators` | `OperatorsView` | placeholder |
+| `/operators` | `OperatorsView` | full operator CRUD |
 | `/maps` | `MapsView` | управление картами и бомбсайтами |
 
 ### API-клиент
@@ -211,10 +212,10 @@ API-модули (`strats.js`, `categories.js`, `operators.js`, `maps.js`, `bomb
 
 ## Известные ограничения
 
-- Бэкенд не поддерживает редактирование категорий — кнопка Edit в `CategoriesView` показывает ошибку через toast.
-- У категорий в бэкенде нет полей `Description` и `CreatedAt`, поэтому в таблице отображаются только `ID`, `Name`, `Side`, `Actions`.
+- Category editing uses `PUT /api/categories/{id}`. The backend allows renaming a used category but returns `409` for a side change while public strats or pending submissions reference it.
+- Categories have no `Description` or `CreatedAt` fields, so the table displays only `ID`, `Name`, `Side`, and `Actions`.
 - API-модуль `maps.js` покрывает публичный `GET /api/maps`/`GET /api/maps/{id}` и админские `POST/PUT/DELETE /api/admin/maps...`; бомбсайты — отдельный модуль `bombsites.js` (`/api/admin/maps/{mapId}/bombsites...`). Изменения бомбсайтов применяются диффом (create/update/delete по одному вызову) при сохранении карты.
-- Страница `/operators` — placeholder (`PlaceholderPage`).
+- `/operators` supports full CRUD through `src/api/operators.js` and `OperatorFormModal.vue`. Used operators cannot change side or be deleted (`409`); the server error is shown via toast. Strategy video URLs are checked in `StratFormModal.vue` before the API call, but backend validation remains authoritative.
 
 ## Полезные ссылки
 

@@ -23,6 +23,7 @@ Base URL during local development depends on the ASP.NET launch profile, usually
   - `error` — error description; `null` on success.
 
 - `side` must be `"Attack"` or `"Defense"`.
+- `videoUrl` on every strategy create/update/patch/submission must be an absolute `http` or `https` URL with a host and at most 500 characters. Scheme-less strings, non-URL text, and schemes such as `javascript`, `file`, or `ftp` return `400 Bad Request` before a database write. YouTube, TikTok, Instagram, and direct HTTP(S) video links are accepted.
 - Create endpoints return `201 Created` with a `Location` header and the created resource ID in `data`.
 
 ## Authentication
@@ -45,7 +46,7 @@ Admin routes and all mutating requests are protected by an API key, sent in the 
 {
   "id": 1,
   "name": "Cool Ash Rush",
-  "videoUrl": "youtube.com",
+  "videoUrl": "https://www.youtube.com/watch?v=example",
   "mapId": 7,
   "description": "",
   "bombsiteId": 31
@@ -62,7 +63,7 @@ Returned by `GET /api/strats/{id}`. Includes the related map, bombsite, categori
 {
   "id": 1,
   "name": "Cool Ash Rush",
-  "videoUrl": "youtube.com",
+  "videoUrl": "https://www.youtube.com/watch?v=example",
   "description": "",
   "map": {
     "id": 7,
@@ -202,7 +203,7 @@ Response `200 OK`:
     {
       "id": 1,
       "name": "Cool Ash Rush",
-      "videoUrl": "youtube.com",
+      "videoUrl": "https://www.youtube.com/watch?v=example",
       "mapId": 7,
       "description": "",
       "bombsiteId": 31
@@ -227,7 +228,7 @@ Response `200 OK`:
   "data": {
     "id": 1,
     "name": "Cool Ash Rush",
-    "videoUrl": "youtube.com",
+    "videoUrl": "https://www.youtube.com/watch?v=example",
     "description": "",
     "map": {
       "id": 7,
@@ -284,7 +285,7 @@ Response `200 OK`:
     {
       "id": 1,
       "name": "Cool Ash Rush",
-      "videoUrl": "youtube.com",
+      "videoUrl": "https://www.youtube.com/watch?v=example",
       "description": "",
       "map": {
         "id": 7,
@@ -543,7 +544,7 @@ Response `200 OK`:
     {
       "id": 1,
       "name": "Cool Ash Rush",
-      "videoUrl": "youtube.com",
+      "videoUrl": "https://www.youtube.com/watch?v=example",
       "mapId": 7,
       "description": "",
       "bombsiteId": 31
@@ -580,7 +581,7 @@ Response `200 OK`:
     {
       "id": 1,
       "name": "Cool Ash Rush",
-      "videoUrl": "youtube.com",
+      "videoUrl": "https://www.youtube.com/watch?v=example",
       "mapId": 7,
       "description": "",
       "bombsiteId": 31
@@ -617,7 +618,7 @@ Response `200 OK`:
     {
       "id": 1,
       "name": "Cool Ash Rush",
-      "videoUrl": "youtube.com",
+      "videoUrl": "https://www.youtube.com/watch?v=example",
       "mapId": 7,
       "description": "",
       "bombsiteId": 31
@@ -1069,6 +1070,47 @@ Response `400 Bad Request`:
 }
 ```
 
+A case-insensitive duplicate name returns `409 Conflict`. Names are trimmed and limited to 100 characters.
+
+### Update Category
+
+`PUT /api/categories/{id}`
+
+Request:
+
+```json
+{
+  "name": "Renamed category",
+  "side": "Attack"
+}
+```
+
+Response `200 OK`:
+
+```json
+{
+  "status": 200,
+  "data": null,
+  "message": "Category updated",
+  "error": null
+}
+```
+
+Names are trimmed and case-insensitively unique. Invalid name/side → `400 Bad Request`; missing category → `404 Not Found`; duplicate name → `409 Conflict`.
+
+A used category may be renamed without changing its side. If any public strat or pending strat submission references the category, changing `side` returns `409 Conflict`:
+
+```json
+{
+  "status": 409,
+  "data": null,
+  "message": null,
+  "error": "Cannot change category side while it is used by a public strat or pending submission"
+}
+```
+
+If the category is unused, changing either name or side is allowed.
+
 ### Delete Category
 
 `DELETE /api/categories/{id}`
@@ -1147,6 +1189,72 @@ Response `200 OK`:
   "error": null
 }
 ```
+
+### Create Operator
+
+`POST /api/operators`
+
+Request:
+
+```json
+{
+  "name": "New Operator",
+  "side": "Attack"
+}
+```
+
+Response `201 Created`:
+
+```json
+{
+  "status": 201,
+  "data": {
+    "operatorId": 9
+  },
+  "message": "Operator added",
+  "error": null
+}
+```
+
+Names are trimmed, required, limited to 100 characters, and case-insensitively unique. Invalid name/side → `400 Bad Request`; duplicate name → `409 Conflict`.
+
+### Update Operator
+
+`PUT /api/operators/{id}`
+
+Uses the same request body and validation as create. Response `200 OK` has message `Operator updated`. A missing operator returns `404 Not Found`; a duplicate name returns `409 Conflict`.
+
+A used operator may be renamed without changing its side. If any row in `strat_operators` or `pending_strat_submission_operators` references it, changing `side` returns `409 Conflict`:
+
+```json
+{
+  "status": 409,
+  "data": null,
+  "message": null,
+  "error": "Cannot change operator side while it is used by a public strat or pending submission"
+}
+```
+
+If the operator is unused, changing either name or side is allowed.
+
+### Delete Operator
+
+`DELETE /api/operators/{id}`
+
+Response `200 OK` has message `Operator deleted`; a missing operator returns `404 Not Found`.
+
+Deletion is blocked when the operator is referenced by a public strat or pending strat submission, preventing cascading removal of user content:
+
+```json
+{
+  "status": 409,
+  "data": null,
+  "message": null,
+  "error": "Cannot delete operator while it is used by a public strat or pending submission. Remove those assignments first."
+}
+```
+
+Unused operators can be deleted normally.
 
 ### Get Operator By ID
 
@@ -1644,7 +1752,11 @@ Trusted/admin mutation endpoints:
 - `POST /api/strats/assign/strat/{stratId}/category/{categoryId}`
 - `DELETE /api/strats/{stratId}/categories/{categoryId}`
 - `POST /api/categories`
+- `PUT /api/categories/{id}`
 - `DELETE /api/categories/{id}`
+- `POST /api/operators`
+- `PUT /api/operators/{id}`
+- `DELETE /api/operators/{id}`
 - `POST /api/admin/maps`
 - `PUT /api/admin/maps/{id}`
 - `DELETE /api/admin/maps/{id}`
