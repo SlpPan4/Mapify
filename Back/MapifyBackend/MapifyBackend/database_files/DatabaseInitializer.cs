@@ -7,7 +7,7 @@ public class DatabaseInitializer
 {
     private static readonly string[] DefaultBombsiteNames = ["Site A", "Site B", "Site C", "Site D", "All"];
 
-    public static void EnsureDatabaseCreated(string connectionString)
+    public static void EnsureDatabaseCreated(string connectionString, bool includeDemo)
     {
         try
         {
@@ -19,27 +19,47 @@ public class DatabaseInitializer
             // prevents it from seeing a half-applied schema (a race = FOREIGN KEY constraint failed)
             connection.Execute("PRAGMA busy_timeout = 10000;");
 
-            var path = Path.Combine(AppContext.BaseDirectory, "database_files", "mainschema.sql");
-            string script = File.ReadAllText(path);
-
             using var transaction = connection.BeginTransaction();
-            using var command = new SqliteCommand(script, connection, transaction);
-            command.ExecuteNonQuery();
+            ExecuteScript(connection, transaction, "mainschema.sql");
+            Console.WriteLine("Database schema ensured.");
+
+            ExecuteScript(connection, transaction, "reference_data.sql");
+            SeedBombsites(connection, transaction);
+            Console.WriteLine("Reference data seed completed.");
 
             ApplyColumnMigrations(connection, transaction);
-            SeedBombsites(connection, transaction);
+
+            if (includeDemo)
+            {
+                ExecuteScript(connection, transaction, "demo_data.sql");
+                Console.WriteLine("Demo data seed completed.");
+            }
+            else
+            {
+                Console.WriteLine("Demo data seed skipped.");
+            }
 
             transaction.Commit();
-
-            Console.WriteLine("Created a database");
+            Console.WriteLine("Database initialization completed.");
         }
         catch (Exception e)
         {
             // Do not "fix" the database by deleting the file: on a broken schema we fail
             // fast with the full stack trace, and the data stays in place for investigation.
-            Console.WriteLine($"DB CREATION FAILED [{connectionString}]: {e}");
+            Console.WriteLine($"Database initialization failed: {e}");
             throw;
         }
+    }
+
+    private static void ExecuteScript(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string fileName)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "database_files", fileName);
+        string script = File.ReadAllText(path);
+        using var command = new SqliteCommand(script, connection, transaction);
+        command.ExecuteNonQuery();
     }
 
     // CREATE TABLE IF NOT EXISTS cannot add columns to tables that already exist,
@@ -66,6 +86,7 @@ public class DatabaseInitializer
         if (!columns.Contains(column))
         {
             connection.Execute($"ALTER TABLE {table} ADD COLUMN {columnDefinition}", transaction: transaction);
+            Console.WriteLine($"Migration applied: added {table}.{column}.");
         }
     }
 

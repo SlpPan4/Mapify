@@ -12,11 +12,16 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
     public const string TestAdminKey = "test-admin-key";
 
     private readonly string _dbFilePath;
+    private readonly bool _includeDemo;
     private readonly SubmissionRateLimitOptions _rateLimitOptions;
 
-    public CustomWebApplicationFactory(int submissionPermitLimit = 1_000_000, int submissionWindowSeconds = 60)
+    public CustomWebApplicationFactory(
+        int submissionPermitLimit = 1_000_000,
+        int submissionWindowSeconds = 60,
+        bool includeDemo = true)
     {
         _dbFilePath = Path.Combine(Path.GetTempPath(), $"mapify_test_{Guid.NewGuid()}.db");
+        _includeDemo = includeDemo;
         // The limit is effectively disabled by default so existing tests do not hit it
         // (all requests share one IP). Rate-limit tests pass their own values.
         _rateLimitOptions = new SubmissionRateLimitOptions
@@ -32,7 +37,8 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
         {
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["AdminApi:Key"] = TestAdminKey
+                ["AdminApi:Key"] = TestAdminKey,
+                ["Seeding:IncludeDemo"] = _includeDemo ? "true" : "false"
             });
         });
 
@@ -50,7 +56,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             services.AddSingleton(_ => new DatabaseService(connectionString));
 
             // Initialize test database
-            DatabaseInitializer.EnsureDatabaseCreated(connectionString);
+            DatabaseInitializer.EnsureDatabaseCreated(connectionString, _includeDemo);
 
             // Override rate limits for the test app instance (last registration wins)
             services.AddSingleton(_rateLimitOptions);
