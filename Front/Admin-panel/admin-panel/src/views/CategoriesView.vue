@@ -3,7 +3,7 @@ import { ref, computed, onMounted } from 'vue'
 import SideBadge from '../components/SideBadge.vue'
 import CategoryFormModal from '../components/CategoryFormModal.vue'
 import { useToast } from '../composables/useToast.js'
-import { getCategories, createCategory, deleteCategory } from '../api/categories.js'
+import { getCategories, createCategory, updateCategory, deleteCategory } from '../api/categories.js'
 import { getStratsByCategory } from '../api/strats.js'
 
 const { addToast } = useToast()
@@ -60,8 +60,8 @@ async function handleSave(form) {
       await createCategory({ name: form.name, side: form.side })
       addToast('Category created', 'success')
     } else {
-      // Backend does not support editing categories directly.
-      addToast('Category editing is not supported by the backend', 'error')
+      await updateCategory(modal.value.category.id, { name: form.name, side: form.side })
+      addToast('Category updated', 'success')
     }
     modal.value = { open: false, mode: 'create', category: null }
     await loadCategories()
