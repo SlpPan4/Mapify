@@ -52,7 +52,7 @@ function handleReject() {
 
 <template>
   <div v-if="isOpen">
-    <div class="fixed inset-x-0 top-14 bottom-0 z-[100] bg-black/70 backdrop-blur-[2px]" @click="$emit('close')"></div>
+    <div class="fixed inset-x-0 top-14 bottom-0 z-[100] bg-[rgba(0,0,0,0.7)] backdrop-blur-[2px]" @click="$emit('close')"></div>
 
     <div class="fixed right-0 top-14 bottom-0 w-full max-w-[520px] bg-[#141416] border-l border-[#2A2A2E] z-[110] animate-slide-right flex flex-col shadow-2xl">
       <div class="px-6 py-4 border-b border-[#2A2A2E] flex items-start justify-between gap-4 shrink-0">
