@@ -119,12 +119,20 @@ public class CategoriesController : ControllerBase
     [HttpDelete("{id}")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ApiResponse))]
     [ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(ApiResponse<object>))]
+    [ProducesResponseType(StatusCodes.Status409Conflict, Type = typeof(ApiResponse<object>))]
     public async Task<IActionResult> Delete(int id)
     {
-        if (!await _categoryService.DeleteCategory(id))
-            return NotFound(ApiResponse.NotFound($"Category by id {id} was not found"));
+        try
+        {
+            if (!await _categoryService.DeleteCategory(id))
+                return NotFound(ApiResponse.NotFound($"Category by id {id} was not found"));
 
-        return Ok(ApiResponse.SuccessMessage("Category deleted"));
+            return Ok(ApiResponse.SuccessMessage("Category deleted"));
+        }
+        catch (ConflictException ex)
+        {
+            return Conflict(ApiResponse.Failure(StatusCodes.Status409Conflict, ex.Message));
+        }
     }
 
     /// <summary>

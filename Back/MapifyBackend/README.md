@@ -86,6 +86,8 @@ Startup initialization is transactional and idempotent. It never resets the SQLi
 
 `Seeding:IncludeDemo` controls demo data. Set it with the `Seeding__IncludeDemo=true` environment variable when needed.
 
+ASP.NET Core reads these values from either JSON configuration or environment variables. The JSON paths are `AdminApi:Key` and `Seeding:IncludeDemo`; their environment-variable equivalents are `AdminApi__Key` and `Seeding__IncludeDemo` (a double underscore replaces `:`). Outside Development, provide admin keys through the environment or a secret manager rather than committing them to an appsettings file.
+
 | Environment | Default behavior |
 | --- | --- |
 | Development | Demo enabled (`true` by convention and explicitly in `appsettings.Development.json`) |
@@ -182,6 +184,6 @@ All responses use a single envelope:
 - **Bombsites:** every map is seeded with `Site A`–`Site D` and `All`; a strat can be tagged with a bombsite, which must belong to its map.
 - **Public submission endpoints are rate limited** per client IP (fixed window, default 10 requests per 60 seconds; configured via `RateLimiting:Submissions`). Over-limit requests get `429 Too Many Requests`.
 - **CORS** uses the named policy `AppCors`: origins come from `Cors:AllowedOrigins` (dev default `http://localhost:5173`); an empty list means allow-all in Development and deny-by-default in Production.
-- **Reference safety:** operator/category names are trimmed and case-insensitively unique. Used operators and categories can be renamed, but changing their side returns `409 Conflict`; deleting a used operator also returns `409`. New operator/category mutations require the same `X-Api-Key` middleware as other admin mutations.
+- **Reference safety:** operator/category names are trimmed and case-insensitively unique. Used operators and categories can be renamed, but changing their side returns `409 Conflict`; deleting a used operator or category also returns `409`. New operator/category mutations require the same `X-Api-Key` middleware as other admin mutations.
 - **Video URLs:** strategy create/update/patch and public strategy submissions require an absolute HTTP(S) URL with a host. Invalid URLs return `400` before any database write; supported platforms are not restricted to YouTube.
 - **Database** is file-based SQLite (`database.db`) initialized on every startup in a single transaction. Schema, reference data, and optional demo data are separate scripts. Existing data is preserved thanks to `CREATE TABLE IF NOT EXISTS` and `INSERT OR IGNORE`; on initialization failure the app fails fast and the database file is left untouched.

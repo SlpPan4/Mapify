@@ -33,7 +33,7 @@ Admin routes and all mutating requests are protected by an API key, sent in the 
 - **Protected:** everything under `/api/submissions/admin/...` and `/api/admin/maps/...` (all methods), and all POST/PUT/PATCH/DELETE requests to `/api/strats`, `/api/categories`, `/api/operators`.
 - **Public:** all GET requests, `POST /api/submissions/strats` and `POST /api/submissions/categories` (user submissions), and CORS preflight (OPTIONS).
 - Missing or wrong key → `401 Unauthorized` with the standard error envelope.
-- The key comes from the `AdminApi:Key` configuration value. In Development it defaults to the public dev key `mapify-dev-admin-key` (see `appsettings.Development.json`). Outside Development the app refuses to start unless a unique key is provided via the `AdminApi__Key` environment variable.
+- The key comes from the `AdminApi:Key` configuration value (usually supplied as the `AdminApi__Key` environment variable). In Development it defaults to the public dev key `mapify-dev-admin-key` (see `appsettings.Development.json`). Outside Development the app refuses to start unless a unique key is provided.
 
 - Public frontend submission endpoints should use `/api/submissions/...`, not the direct `/api/strats` or `/api/categories` create endpoints.
 - When submitting a strategy, all selected `categoryIds` must belong to the same `side`, all selected `operatorIds` must belong to the same `side`, and the two sides must match if both lists are provided.
@@ -1134,6 +1134,19 @@ Response `404 Not Found`:
   "data": null,
   "message": null,
   "error": "Category by id 999 was not found"
+}
+```
+
+Deletion is blocked when the category is referenced by a public strat or pending strat submission, preventing cascading removal of user content. Unused categories can be deleted normally.
+
+Response `409 Conflict`:
+
+```json
+{
+  "status": 409,
+  "data": null,
+  "message": null,
+  "error": "Cannot delete category while it is used by a public strat or pending submission. Remove those assignments first."
 }
 ```
 

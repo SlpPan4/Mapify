@@ -212,7 +212,7 @@ API-модули (`strats.js`, `categories.js`, `operators.js`, `maps.js`, `bomb
 
 ## Известные ограничения
 
-- Category editing uses `PUT /api/categories/{id}`. The backend allows renaming a used category but returns `409` for a side change while public strats or pending submissions reference it.
+- Category management uses `PUT /api/categories/{id}` and `DELETE /api/categories/{id}`. The backend allows renaming a used category but returns `409` for a side change or deletion while public strats or pending submissions reference it.
 - Categories have no `Description` or `CreatedAt` fields, so the table displays only `ID`, `Name`, `Side`, and `Actions`.
 - API-модуль `maps.js` покрывает публичный `GET /api/maps`/`GET /api/maps/{id}` и админские `POST/PUT/DELETE /api/admin/maps...`; бомбсайты — отдельный модуль `bombsites.js` (`/api/admin/maps/{mapId}/bombsites...`). Изменения бомбсайтов применяются диффом (create/update/delete по одному вызову) при сохранении карты.
 - `/operators` supports full CRUD through `src/api/operators.js` and `OperatorFormModal.vue`. Used operators cannot change side or be deleted (`409`); the server error is shown via toast. Strategy video URLs are checked in `StratFormModal.vue` before the API call, but backend validation remains authoritative.

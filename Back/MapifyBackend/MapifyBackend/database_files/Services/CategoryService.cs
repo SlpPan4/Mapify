@@ -77,6 +77,10 @@ public class CategoryService
     {
         if (await GetCategoryById(id) == null) return false;
 
+        if (await _db.IsCategoryUsed(id))
+            throw new ConflictException(
+                "Cannot delete category while it is used by a public strat or pending submission. Remove those assignments first.");
+
         await _db.DeleteCategory(id);
         return true;
     }

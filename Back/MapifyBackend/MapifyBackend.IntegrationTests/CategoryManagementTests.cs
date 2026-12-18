@@ -73,6 +73,47 @@ public class CategoryManagementTests : ControllerTestsBase
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
 
+    [Fact]
+    public async Task Delete_UnusedCategory_Succeeds()
+    {
+        int id = await CreateCategory("Delete category", "Attack");
+
+        var response = await Client.DeleteAsync($"/api/categories/{id}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Client.GetAsync($"/api/categories/{id}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Delete_PubliclyUsedCategory_ReturnsConflictAndPreservesCategory()
+    {
+        var response = await Client.DeleteAsync("/api/categories/1");
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<ApiResponse>();
+        Assert.Contains("Cannot delete category", result?.Error);
+        Assert.Equal(HttpStatusCode.OK, (await Client.GetAsync("/api/categories/1")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Delete_PendingOnlyCategory_ReturnsConflictAndPreservesCategory()
+    {
+        int id = await CreateCategory("Pending delete category", "Attack");
+        var submissionResponse = await Client.PostAsJsonAsync("/api/submissions/strats", new StratSubmissionRequest
+        {
+            Name = "Pending category deletion guard",
+            VideoUrl = "https://example.com/video",
+            MapId = 1,
+            CategoryIds = [id]
+        });
+        Assert.Equal(HttpStatusCode.Created, submissionResponse.StatusCode);
+
+        var response = await Client.DeleteAsync($"/api/categories/{id}");
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Client.GetAsync($"/api/categories/{id}")).StatusCode);
+    }
+
     [Theory]
     [InlineData("", "Attack")]
     [InlineData("   ", "Attack")]
