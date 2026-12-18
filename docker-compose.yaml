@@ -11,7 +11,7 @@ services:
       # Admin API key. Defaults to the dev key; set your own in the root .env (ADMIN_API_KEY=...)
       - AdminApi__Key=${ADMIN_API_KEY:-mapify-dev-admin-key}
       - Cors__AllowedOrigins__0=http://localhost:5173
-      - ConnectionStrings__Default=Data Source=/app/data/database.db
+      - ConnectionStrings__Default=${ConnectionStrings__Default:-Data Source=/app/data/database.db}
     volumes:
       - backend-data:/app/data
     networks:

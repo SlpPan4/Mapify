@@ -6,10 +6,10 @@ using MapifyBackend.Utility.Api;
 var builder = WebApplication.CreateBuilder(args);
 
 // Initialize db
-string connectionString = builder.Configuration.GetConnectionString("Default") ?? "Data Source=database.db";
-DatabaseInitializer.EnsureDatabaseCreated(connectionString);
-
 bool isDevelopment = builder.Environment.IsDevelopment();
+bool includeDemo = builder.Configuration.GetValue<bool?>("Seeding:IncludeDemo") ?? isDevelopment;
+string connectionString = builder.Configuration.GetConnectionString("Default") ?? "Data Source=database.db";
+DatabaseInitializer.EnsureDatabaseCreated(connectionString, includeDemo);
 
 // Register services
 builder.Services.AddSingleton(_ => new DatabaseService(connectionString)); // One for all time

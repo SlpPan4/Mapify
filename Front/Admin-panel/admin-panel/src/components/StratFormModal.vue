@@ -29,6 +29,7 @@ const defaultForm = {
 
 const form = ref({ ...defaultForm })
 const bombsites = ref([])
+const videoUrlError = ref('')
 let loadedMapId = null
 
 async function loadBombsites(mapId) {
@@ -44,6 +45,7 @@ async function loadBombsites(mapId) {
 
 watch(() => props.open, (isOpen) => {
   if (isOpen) {
+    videoUrlError.value = ''
     if (props.strat) {
       form.value = {
         name: props.strat.name || '',
@@ -81,6 +83,13 @@ const filteredOperators = computed(() =>
   props.operators?.filter((o) => o.side === form.value.side) || []
 )
 
+function changeSide(side) {
+  if (form.value.side === side) return
+  form.value.side = side
+  form.value.categoryIds = []
+  form.value.operatorIds = []
+}
+
 function toggleCategory(id) {
   const set = new Set(form.value.categoryIds)
   set.has(id) ? set.delete(id) : set.add(id)
@@ -94,6 +103,15 @@ function toggleOperator(id) {
 }
 
 function handleSubmit() {
+  videoUrlError.value = ''
+  try {
+    const url = new URL(form.value.videoUrl.trim())
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error()
+  } catch {
+    videoUrlError.value = 'Enter a complete video URL starting with http:// or https://.'
+    return
+  }
+  form.value.videoUrl = form.value.videoUrl.trim()
   emit('save', { ...form.value })
 }
 
@@ -141,7 +159,7 @@ function handleClose() {
                 v-for="s in ['Attack', 'Defense']"
                 :key="s"
                 type="button"
-                @click="form.side = s; form.operatorIds = []"
+                @click="changeSide(s)"
                 class="flex-1 py-2 rounded text-sm font-semibold border transition-colors"
                 :class="form.side === s
                   ? s === 'Attack'
@@ -191,9 +209,12 @@ function handleClose() {
             <input
               v-model="form.videoUrl"
               type="url"
-              placeholder="https://youtube.com/watch?v=…"
+              required
+              placeholder="https://www.youtube.com/watch?v=example"
+              @input="videoUrlError = ''"
               class="w-full bg-[#0B0B0C] border border-[#2A2A2E] rounded text-sm text-white placeholder-[#9CA3AF] px-3 py-2.5 focus:outline-none focus:border-[#DC2626] transition-colors"
             />
+            <p v-if="videoUrlError" class="mt-2 text-xs text-[#EF4444]">{{ videoUrlError }}</p>
           </div>
 
           <div>

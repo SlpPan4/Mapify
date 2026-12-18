@@ -23,6 +23,7 @@ Base URL during local development depends on the ASP.NET launch profile, usually
   - `error` — error description; `null` on success.
 
 - `side` must be `"Attack"` or `"Defense"`.
+- `videoUrl` on every strategy create/update/patch/submission must be an absolute `http` or `https` URL with a host and at most 500 characters. Scheme-less strings, non-URL text, and schemes such as `javascript`, `file`, or `ftp` return `400 Bad Request` before a database write. YouTube, TikTok, Instagram, and direct HTTP(S) video links are accepted.
 - Create endpoints return `201 Created` with a `Location` header and the created resource ID in `data`.
 
 ## Authentication
@@ -32,7 +33,7 @@ Admin routes and all mutating requests are protected by an API key, sent in the 
 - **Protected:** everything under `/api/submissions/admin/...` and `/api/admin/maps/...` (all methods), and all POST/PUT/PATCH/DELETE requests to `/api/strats`, `/api/categories`, `/api/operators`.
 - **Public:** all GET requests, `POST /api/submissions/strats` and `POST /api/submissions/categories` (user submissions), and CORS preflight (OPTIONS).
 - Missing or wrong key → `401 Unauthorized` with the standard error envelope.
-- The key comes from the `AdminApi:Key` configuration value. In Development it defaults to the public dev key `mapify-dev-admin-key` (see `appsettings.Development.json`). Outside Development the app refuses to start unless a unique key is provided via the `AdminApi__Key` environment variable.
+- The key comes from the `AdminApi:Key` configuration value (usually supplied as the `AdminApi__Key` environment variable). In Development it defaults to the public dev key `mapify-dev-admin-key` (see `appsettings.Development.json`). Outside Development the app refuses to start unless a unique key is provided.
 
 - Public frontend submission endpoints should use `/api/submissions/...`, not the direct `/api/strats` or `/api/categories` create endpoints.
 - When submitting a strategy, all selected `categoryIds` must belong to the same `side`, all selected `operatorIds` must belong to the same `side`, and the two sides must match if both lists are provided.
@@ -45,7 +46,7 @@ Admin routes and all mutating requests are protected by an API key, sent in the 
 {
   "id": 1,
   "name": "Cool Ash Rush",
-  "videoUrl": "youtube.com",
+  "videoUrl": "https://www.youtube.com/watch?v=example",
   "mapId": 7,
   "description": "",
   "bombsiteId": 31
@@ -62,7 +63,7 @@ Returned by `GET /api/strats/{id}`. Includes the related map, bombsite, categori
 {
   "id": 1,
   "name": "Cool Ash Rush",
-  "videoUrl": "youtube.com",
+  "videoUrl": "https://www.youtube.com/watch?v=example",
   "description": "",
   "map": {
     "id": 7,
@@ -202,7 +203,7 @@ Response `200 OK`:
     {
       "id": 1,
       "name": "Cool Ash Rush",
-      "videoUrl": "youtube.com",
+      "videoUrl": "https://www.youtube.com/watch?v=example",
       "mapId": 7,
       "description": "",
       "bombsiteId": 31
@@ -227,7 +228,7 @@ Response `200 OK`:
   "data": {
     "id": 1,
     "name": "Cool Ash Rush",
-    "videoUrl": "youtube.com",
+    "videoUrl": "https://www.youtube.com/watch?v=example",
     "description": "",
     "map": {
       "id": 7,
@@ -284,7 +285,7 @@ Response `200 OK`:
     {
       "id": 1,
       "name": "Cool Ash Rush",
-      "videoUrl": "youtube.com",
+      "videoUrl": "https://www.youtube.com/watch?v=example",
       "description": "",
       "map": {
         "id": 7,
@@ -418,7 +419,7 @@ Response `404 Not Found`:
 
 `PATCH /api/strats/{id}`
 
-Partially updates an existing strategy. Only provided fields are changed.
+Partially updates an existing strategy. Only provided fields are changed. If `mapName` changes the map and `bombsiteId` is omitted, the previous bombsite is cleared; patching the same map preserves it. A provided `bombsiteId` must belong to the resulting map.
 
 Request:
 
@@ -543,7 +544,7 @@ Response `200 OK`:
     {
       "id": 1,
       "name": "Cool Ash Rush",
-      "videoUrl": "youtube.com",
+      "videoUrl": "https://www.youtube.com/watch?v=example",
       "mapId": 7,
       "description": "",
       "bombsiteId": 31
@@ -554,14 +555,16 @@ Response `200 OK`:
 }
 ```
 
-Response `404 Not Found`:
+An existing category with no strategy assignments returns `200 OK` with `"data": []`.
+
+Response `404 Not Found` when the category does not exist:
 
 ```json
 {
   "status": 404,
   "data": null,
   "message": null,
-  "error": "No strats found in category 999"
+  "error": "Category by id 999 was not found"
 }
 ```
 
@@ -580,7 +583,7 @@ Response `200 OK`:
     {
       "id": 1,
       "name": "Cool Ash Rush",
-      "videoUrl": "youtube.com",
+      "videoUrl": "https://www.youtube.com/watch?v=example",
       "mapId": 7,
       "description": "",
       "bombsiteId": 31
@@ -617,7 +620,7 @@ Response `200 OK`:
     {
       "id": 1,
       "name": "Cool Ash Rush",
-      "videoUrl": "youtube.com",
+      "videoUrl": "https://www.youtube.com/watch?v=example",
       "mapId": 7,
       "description": "",
       "bombsiteId": 31
@@ -1069,6 +1072,47 @@ Response `400 Bad Request`:
 }
 ```
 
+A case-insensitive duplicate name returns `409 Conflict`. Names are trimmed and limited to 100 characters.
+
+### Update Category
+
+`PUT /api/categories/{id}`
+
+Request:
+
+```json
+{
+  "name": "Renamed category",
+  "side": "Attack"
+}
+```
+
+Response `200 OK`:
+
+```json
+{
+  "status": 200,
+  "data": null,
+  "message": "Category updated",
+  "error": null
+}
+```
+
+Names are trimmed and case-insensitively unique. Invalid name/side → `400 Bad Request`; missing category → `404 Not Found`; duplicate name → `409 Conflict`.
+
+A used category may be renamed without changing its side. If any public strat or pending strat submission references the category, changing `side` returns `409 Conflict`:
+
+```json
+{
+  "status": 409,
+  "data": null,
+  "message": null,
+  "error": "Cannot change category side while it is used by a public strat or pending submission"
+}
+```
+
+If the category is unused, changing either name or side is allowed.
+
 ### Delete Category
 
 `DELETE /api/categories/{id}`
@@ -1092,6 +1136,19 @@ Response `404 Not Found`:
   "data": null,
   "message": null,
   "error": "Category by id 999 was not found"
+}
+```
+
+Deletion is blocked when the category is referenced by a public strat or pending strat submission, preventing cascading removal of user content. Unused categories can be deleted normally.
+
+Response `409 Conflict`:
+
+```json
+{
+  "status": 409,
+  "data": null,
+  "message": null,
+  "error": "Cannot delete category while it is used by a public strat or pending submission. Remove those assignments first."
 }
 ```
 
@@ -1147,6 +1204,72 @@ Response `200 OK`:
   "error": null
 }
 ```
+
+### Create Operator
+
+`POST /api/operators`
+
+Request:
+
+```json
+{
+  "name": "New Operator",
+  "side": "Attack"
+}
+```
+
+Response `201 Created`:
+
+```json
+{
+  "status": 201,
+  "data": {
+    "operatorId": 9
+  },
+  "message": "Operator added",
+  "error": null
+}
+```
+
+Names are trimmed, required, limited to 100 characters, and case-insensitively unique. Invalid name/side → `400 Bad Request`; duplicate name → `409 Conflict`.
+
+### Update Operator
+
+`PUT /api/operators/{id}`
+
+Uses the same request body and validation as create. Response `200 OK` has message `Operator updated`. A missing operator returns `404 Not Found`; a duplicate name returns `409 Conflict`.
+
+A used operator may be renamed without changing its side. If any row in `strat_operators` or `pending_strat_submission_operators` references it, changing `side` returns `409 Conflict`:
+
+```json
+{
+  "status": 409,
+  "data": null,
+  "message": null,
+  "error": "Cannot change operator side while it is used by a public strat or pending submission"
+}
+```
+
+If the operator is unused, changing either name or side is allowed.
+
+### Delete Operator
+
+`DELETE /api/operators/{id}`
+
+Response `200 OK` has message `Operator deleted`; a missing operator returns `404 Not Found`.
+
+Deletion is blocked when the operator is referenced by a public strat or pending strat submission, preventing cascading removal of user content:
+
+```json
+{
+  "status": 409,
+  "data": null,
+  "message": null,
+  "error": "Cannot delete operator while it is used by a public strat or pending submission. Remove those assignments first."
+}
+```
+
+Unused operators can be deleted normally.
 
 ### Get Operator By ID
 
@@ -1644,7 +1767,11 @@ Trusted/admin mutation endpoints:
 - `POST /api/strats/assign/strat/{stratId}/category/{categoryId}`
 - `DELETE /api/strats/{stratId}/categories/{categoryId}`
 - `POST /api/categories`
+- `PUT /api/categories/{id}`
 - `DELETE /api/categories/{id}`
+- `POST /api/operators`
+- `PUT /api/operators/{id}`
+- `DELETE /api/operators/{id}`
 - `POST /api/admin/maps`
 - `PUT /api/admin/maps/{id}`
 - `DELETE /api/admin/maps/{id}`

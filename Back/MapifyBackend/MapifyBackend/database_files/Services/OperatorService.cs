@@ -1,3 +1,6 @@
+using MapifyBackend.Utility;
+using MapifyBackend.Utility.Enums;
+
 namespace MapifyBackend.database_files;
 
 /// <summary>
@@ -38,6 +41,40 @@ public class OperatorService
     /// <returns>The operator ID if found; otherwise, null.</returns>
     public async Task<int?> GetOperatorIdByName(string name)
         => await _db.GetOperatorIdByName(name);
+
+    public async Task<int> AddOperator(string name, Side side)
+    {
+        if (await _db.OperatorNameExists(name))
+            throw new ConflictException($"Operator name '{name}' already exists");
+
+        return await _db.AddOperator(new Operator(name, side));
+    }
+
+    public async Task<bool> UpdateOperator(int id, string name, Side side)
+    {
+        Operator? existing = await _db.GetOperatorById(id);
+        if (existing == null) return false;
+
+        if (await _db.OperatorNameExists(name, id))
+            throw new ConflictException($"Operator name '{name}' already exists");
+
+        if (existing.Side != side && await _db.IsOperatorUsed(id))
+            throw new ConflictException(
+                "Cannot change operator side while it is used by a public strat or pending submission");
+
+        return await _db.UpdateOperator(new Operator(id, name, side));
+    }
+
+    public async Task<bool> DeleteOperator(int id)
+    {
+        if (await _db.GetOperatorById(id) == null) return false;
+
+        if (await _db.IsOperatorUsed(id))
+            throw new ConflictException(
+                "Cannot delete operator while it is used by a public strat or pending submission. Remove those assignments first.");
+
+        return await _db.DeleteOperator(id);
+    }
 
     /// <summary>
     /// Assigns an operator to a strategy.

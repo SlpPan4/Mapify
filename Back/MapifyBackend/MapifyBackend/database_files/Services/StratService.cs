@@ -179,7 +179,11 @@ public class StratService
             int? mapId = await GetMapIdByName(request.MapName);
             if (mapId == null)
                 throw new ArgumentException($"Map '{request.MapName}' does not exist");
+
+            bool mapChanged = existing.MapId != mapId.Value;
             existing.MapId = mapId.Value;
+            if (mapChanged && !request.BombsiteId.HasValue)
+                existing.BombsiteId = null;
         }
 
         if (request.BombsiteId.HasValue)

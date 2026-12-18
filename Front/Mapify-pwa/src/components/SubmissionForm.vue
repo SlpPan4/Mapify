@@ -69,6 +69,12 @@ function validateStrat(): string | null {
   if (!draft.name.trim()) return 'A strategy name is required.'
   if (draft.mapId === null) return 'Please choose an official map.'
   if (!draft.videoUrl.trim()) return 'A video link is required.'
+  try {
+    const url = new URL(draft.videoUrl.trim())
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error()
+  } catch {
+    return 'Enter a complete video URL starting with http:// or https://.'
+  }
   const sides = new Set<Side>()
   for (const id of draft.categoryIds) {
     const side = reference.categories.find((c) => c.id === id)?.side
@@ -193,8 +199,8 @@ async function sendCategory() {
             id="sub-video"
             v-model="draft.videoUrl"
             class="input"
-            type="text"
-            placeholder="https://youtube.com/watch?v=..."
+            type="url"
+            placeholder="https://www.youtube.com/watch?v=example"
           />
         </div>
 

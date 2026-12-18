@@ -1,4 +1,4 @@
-import { get, post, del } from './client.js'
+import { get, post, put, del } from './client.js'
 
 export function getCategories() {
   return get('api/categories')
@@ -10,6 +10,10 @@ export function getCategoryById(id) {
 
 export function createCategory(data) {
   return post('api/categories', data)
+}
+
+export function updateCategory(id, data) {
+  return put(`api/categories/${id}`, data)
 }
 
 export function deleteCategory(id) {

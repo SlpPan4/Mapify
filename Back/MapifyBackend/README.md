@@ -28,7 +28,9 @@ MapifyBackend/
 ├── database_files/
 │   ├── DatabaseInitializer.cs              # Runs schema script on startup, seeds maps/bombsites (single transaction)
 │   ├── DatabaseService.cs                  # All Dapper/SQLite data access
-│   ├── mainschema.sql                      # Schema + seed data
+│   ├── mainschema.sql                      # Table DDL only
+│   ├── reference_data.sql                  # Maps, current operators/categories (always seeded)
+│   ├── demo_data.sql                       # Optional demo strats/submissions and relations
 │   ├── Entities/                           # Plain domain models
 │   └── Services/                           # Thin service layer
 └── Utility/
@@ -71,7 +73,43 @@ By default Kestrel listens on `http://localhost:{port}` (no `launchSettings.json
 dotnet test MapifyBackend.sln
 ```
 
-Integration tests use a temporary SQLite database per test via a custom `WebApplicationFactory`.
+Integration tests use a temporary SQLite database per test via a custom `WebApplicationFactory`. The factory explicitly sets `Seeding:IncludeDemo=true` by default so demo fixtures never depend on the launch environment; reference-only tests explicitly set `false`.
+
+## Database initialization and content seeding
+
+Startup initialization is transactional and idempotent. It never resets the SQLite file or deletes existing user content.
+
+- `MapifyBackend/database_files/mainschema.sql` contains table DDL only.
+- `MapifyBackend/database_files/reference_data.sql` seeds maps, current operators, and current categories in every environment. `DatabaseInitializer.SeedBombsites` adds the generic `Site A`–`Site D` and `All` bombsites.
+- `MapifyBackend/database_files/demo_data.sql` contains 10 demo strats, 6 demo pending strat submissions, and their category/operator relations. There are no demo pending category submissions.
+- Real production strats and submissions are runtime data created through admin/public APIs. There is no production SQL content fixture.
+
+`Seeding:IncludeDemo` controls demo data. Set it with the `Seeding__IncludeDemo=true` environment variable when needed.
+
+ASP.NET Core reads these values from either JSON configuration or environment variables. The JSON paths are `AdminApi:Key`, `Seeding:IncludeDemo`, and `ConnectionStrings:Default`; their environment-variable equivalents are `AdminApi__Key`, `Seeding__IncludeDemo`, and `ConnectionStrings__Default` (a double underscore replaces `:`). Outside Development, provide admin keys through the environment or a secret manager rather than committing them to an appsettings file.
+
+For example, an appsettings file can select the SQLite database independently of the backend source files:
+
+```json
+{
+  "ConnectionStrings": {
+    "Default": "Data Source=/var/lib/mapify/database.db"
+  },
+  "Seeding": {
+    "IncludeDemo": false
+  }
+}
+```
+
+Use an absolute path that the backend process can write. SQLite creates the database file, but the parent directory must already exist. A Windows path can be written as `Data Source=C:/MapifyData/database.db`. Selecting a new filename creates a separate empty database; it does not copy or delete the previous file.
+
+| Environment | Default behavior |
+| --- | --- |
+| Development | Demo enabled (`true` by convention and explicitly in `appsettings.Development.json`) |
+| Integration tests | Explicitly enabled by `CustomWebApplicationFactory`; reference-only tests explicitly pass `false` |
+| Other environments, including Production | Disabled (`false`) unless explicitly configured |
+
+Disabling demo seeding does not remove records that already exist. Existing demo IDs are not treated as proof that a row is disposable, so user data at those IDs is preserved. For a clean production start, use a new empty SQLite volume; never reuse a development volume expecting startup to clean it.
 
 ## API Overview
 
@@ -103,7 +141,11 @@ All endpoints live under `/api`. Full request/response details are in [`API_DOCU
 - `DELETE /api/strats/{id}`
 - `POST /api/strats/assign/strat/{stratId}/category/{categoryId}`
 - `POST /api/categories` → `201 Created`
+- `PUT /api/categories/{id}`
 - `DELETE /api/categories/{id}`
+- `POST /api/operators` → `201 Created`
+- `PUT /api/operators/{id}`
+- `DELETE /api/operators/{id}`
 - `POST /api/operators/{operatorId}/assign/{stratId}`
 - `DELETE /api/operators/{operatorId}/remove/{stratId}`
 
@@ -157,4 +199,6 @@ All responses use a single envelope:
 - **Bombsites:** every map is seeded with `Site A`–`Site D` and `All`; a strat can be tagged with a bombsite, which must belong to its map.
 - **Public submission endpoints are rate limited** per client IP (fixed window, default 10 requests per 60 seconds; configured via `RateLimiting:Submissions`). Over-limit requests get `429 Too Many Requests`.
 - **CORS** uses the named policy `AppCors`: origins come from `Cors:AllowedOrigins` (dev default `http://localhost:5173`); an empty list means allow-all in Development and deny-by-default in Production.
-- **Database** is file-based SQLite (`database.db`) initialized from `mainschema.sql` on every startup in a single transaction. Existing data is preserved thanks to `CREATE TABLE IF NOT EXISTS` and `INSERT OR IGNORE`; on initialization failure the app fails fast and the database file is left untouched.
+- **Reference safety:** operator/category names are trimmed and case-insensitively unique. Used operators and categories can be renamed, but changing their side returns `409 Conflict`; deleting a used operator or category also returns `409`. New operator/category mutations require the same `X-Api-Key` middleware as other admin mutations.
+- **Video URLs:** strategy create/update/patch and public strategy submissions require an absolute HTTP(S) URL with a host. Invalid URLs return `400` before any database write; supported platforms are not restricted to YouTube.
+- **Database** is file-based SQLite (`database.db`) initialized on every startup in a single transaction. Schema, reference data, and optional demo data are separate scripts. Existing data is preserved thanks to `CREATE TABLE IF NOT EXISTS` and `INSERT OR IGNORE`; on initialization failure the app fails fast and the database file is left untouched.

@@ -103,6 +103,20 @@ curl -X DELETE http://localhost:5000/api/strats/1
 curl -H "X-Api-Key: mapify-dev-admin-key" http://localhost:5000/api/submissions/admin/strats
 ```
 
+## Content seeding and database safety
+
+The backend separates table DDL, reference data, and optional demo content:
+
+- `Back/MapifyBackend/MapifyBackend/database_files/mainschema.sql` — schema only.
+- `reference_data.sql` — maps, current operators/categories, loaded in every environment; generic bombsites are seeded by the initializer.
+- `demo_data.sql` — demo strats, pending submissions, and their relations, loaded only when enabled.
+
+Use `Seeding:IncludeDemo` in configuration or `Seeding__IncludeDemo=true` as an environment variable. Development defaults to demo enabled and sets it explicitly; integration tests enable it explicitly in `CustomWebApplicationFactory`; outside Development, including Production, the default is `false`. Production strategies and submissions are runtime SQLite data created through the admin panel and public forms, not a SQL fixture.
+
+The SQLite location is also configurable without changing backend source files. Set `ConnectionStrings:Default` in JSON or `ConnectionStrings__Default` in the environment, for example `ConnectionStrings__Default='Data Source=/var/lib/mapify/database.db'`. For Docker Compose, set `ConnectionStrings__Default=Data Source=/app/data/production.db` in the root `.env`; this path is inside the backend container on the `backend-data` volume. The default remains `/app/data/database.db`. Selecting a new filename starts a separate empty database and leaves the previous file untouched.
+
+Initialization is transactional, idempotent, and non-destructive. Turning demo seeding off never deletes existing demo or user records, and records are never deleted by a list of old demo IDs. For a clean production database, use a new empty volume. `docker compose down -v` also wipes the existing database volume and must not be used merely to change seed settings.
+
 ## Repository structure
 
 ```text

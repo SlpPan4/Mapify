@@ -34,6 +34,7 @@ public static class InputValidator
     {
         ValidateString(request.Name, "Name", 100);
         ValidateString(request.VideoUrl, "VideoUrl", 500);
+        ValidateAbsoluteVideoUrl(request.VideoUrl);
         ValidateString(request.MapName, "MapName", 100);
         ValidateBombsiteId(request.BombsiteId);
     }
@@ -42,6 +43,7 @@ public static class InputValidator
     {
         ValidateString(request.Name, "Name", 100);
         ValidateString(request.VideoUrl, "VideoUrl", 500);
+        ValidateAbsoluteVideoUrl(request.VideoUrl);
         ValidateString(request.MapName, "MapName", 100);
         ValidateBombsiteId(request.BombsiteId);
 
@@ -53,11 +55,22 @@ public static class InputValidator
     {
         ValidateOptionalString(request.Name, "Name", 100);
         ValidateOptionalString(request.VideoUrl, "VideoUrl", 500);
+        if (request.VideoUrl is not null) ValidateAbsoluteVideoUrl(request.VideoUrl);
         ValidateOptionalString(request.MapName, "MapName", 100);
         ValidateBombsiteId(request.BombsiteId);
 
         if (request.Description is { Length: > 1000 })
             throw new ValidationException("Description must be less than 1000 characters");
+    }
+
+    private static void ValidateAbsoluteVideoUrl(string value)
+    {
+        if (!Uri.TryCreate(value, UriKind.Absolute, out Uri? uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+            || string.IsNullOrWhiteSpace(uri.Host))
+        {
+            throw new ValidationException("VideoUrl must be an absolute HTTP or HTTPS URL");
+        }
     }
 
     public static void ValidateMapRequest(MapRequest request)
@@ -78,9 +91,21 @@ public static class InputValidator
 
     public static void ValidateCategoryRequest(CategoryRequest request)
     {
-        ValidateString(request.Name, "Name", 100);
-        ValidateString(request.Side, "Side", 7);
-        if (request.Side != "Attack" && request.Side != "Defense")
+        ValidateReferenceRequest(request.Name, request.Side);
+        request.Name = request.Name.Trim();
+    }
+
+    public static void ValidateOperatorRequest(OperatorRequest request)
+    {
+        ValidateReferenceRequest(request.Name, request.Side);
+        request.Name = request.Name.Trim();
+    }
+
+    private static void ValidateReferenceRequest(string name, string side)
+    {
+        ValidateString(name, "Name", 100);
+        ValidateString(side, "Side", 7);
+        if (side != "Attack" && side != "Defense")
         {
             throw new ValidationException("Side must be only 'Attack' or 'Defense'");
         }
@@ -90,6 +115,7 @@ public static class InputValidator
     {
         ValidateString(request.Name, "Name", 100);
         ValidateString(request.VideoUrl, "VideoUrl", 500);
+        ValidateAbsoluteVideoUrl(request.VideoUrl);
 
         if (request.MapId <= 0)
             throw new ValidationException("MapId must be a positive ID");

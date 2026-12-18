@@ -554,6 +554,37 @@ public class DatabaseService
         return newId;
     }
 
+    public async Task<bool> CategoryNameExists(string name, int? excludedId = null)
+    {
+        await using SqliteConnection db = await GetConnectionAsync();
+        string sql = """
+                     SELECT COUNT(1) FROM categories
+                     WHERE name = @name COLLATE NOCASE
+                       AND (@excludedId IS NULL OR id != @excludedId)
+                     """;
+        return await db.ExecuteScalarAsync<int>(sql, new { name, excludedId }) > 0;
+    }
+
+    public async Task<bool> IsCategoryUsed(int categoryId)
+    {
+        await using SqliteConnection db = await GetConnectionAsync();
+        string sql = """
+                     SELECT
+                         (SELECT COUNT(1) FROM strat_categories WHERE category_id = @categoryId) +
+                         (SELECT COUNT(1) FROM pending_strat_submission_categories WHERE category_id = @categoryId)
+                     """;
+        return await db.ExecuteScalarAsync<int>(sql, new { categoryId }) > 0;
+    }
+
+    public async Task<bool> UpdateCategory(Category category)
+    {
+        await using SqliteConnection db = await GetConnectionAsync();
+        int rows = await db.ExecuteAsync(
+            "UPDATE categories SET name = @name, side = @side WHERE id = @id",
+            new { id = category.Id, name = category.Name, side = category.Side.ToString() });
+        return rows > 0;
+    }
+
     /// <summary>
     /// Creates a connection between a strategy and a category in the many-to-many table.
     /// </summary>
@@ -1134,5 +1165,53 @@ public class DatabaseService
                      FROM operators
                      """;
         return (await db.QueryAsync<Operator>(sql)).ToList();
+    }
+
+    public async Task<bool> OperatorNameExists(string name, int? excludedId = null)
+    {
+        await using SqliteConnection db = await GetConnectionAsync();
+        string sql = """
+                     SELECT COUNT(1) FROM operators
+                     WHERE name = @name COLLATE NOCASE
+                       AND (@excludedId IS NULL OR id != @excludedId)
+                     """;
+        return await db.ExecuteScalarAsync<int>(sql, new { name, excludedId }) > 0;
+    }
+
+    public async Task<bool> IsOperatorUsed(int operatorId)
+    {
+        await using SqliteConnection db = await GetConnectionAsync();
+        string sql = """
+                     SELECT
+                         (SELECT COUNT(1) FROM strat_operators WHERE operator_id = @operatorId) +
+                         (SELECT COUNT(1) FROM pending_strat_submission_operators WHERE operator_id = @operatorId)
+                     """;
+        return await db.ExecuteScalarAsync<int>(sql, new { operatorId }) > 0;
+    }
+
+    public async Task<int> AddOperator(Operator op)
+    {
+        await using SqliteConnection db = await GetConnectionAsync();
+        int id = await db.QuerySingleAsync<int>(
+            "INSERT INTO operators (name, side) VALUES (@name, @side); SELECT last_insert_rowid();",
+            new { name = op.Name, side = op.Side.ToString() });
+        op.SetId(id);
+        return id;
+    }
+
+    public async Task<bool> UpdateOperator(Operator op)
+    {
+        await using SqliteConnection db = await GetConnectionAsync();
+        int rows = await db.ExecuteAsync(
+            "UPDATE operators SET name = @name, side = @side WHERE id = @id",
+            new { id = op.Id, name = op.Name, side = op.Side.ToString() });
+        return rows > 0;
+    }
+
+    public async Task<bool> DeleteOperator(int id)
+    {
+        await using SqliteConnection db = await GetConnectionAsync();
+        int rows = await db.ExecuteAsync("DELETE FROM operators WHERE id = @id", new { id });
+        return rows > 0;
     }
 }

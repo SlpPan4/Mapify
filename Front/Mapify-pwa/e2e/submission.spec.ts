@@ -68,6 +68,21 @@ test('a submission without a video link is rejected', async ({ page, api }) => {
   expect(api.strats).toHaveLength(0)
 })
 
+test('a malformed video URL is rejected with a browser validation message', async ({
+  page,
+  api,
+}) => {
+  await openSubmit(page)
+  await fillValidStrategy(page)
+  await page.locator('#sub-video').fill('youtube.com/watch?v=missing-scheme')
+
+  await page.getByRole('button', { name: 'Submit strategy for review' }).click()
+  const videoInput = page.locator('#sub-video')
+  expect(await videoInput.evaluate((input: HTMLInputElement) => input.validity.typeMismatch)).toBe(true)
+  expect(await videoInput.evaluate((input: HTMLInputElement) => input.validationMessage)).not.toBe('')
+  expect(api.strats).toHaveLength(0)
+})
+
 // Rule 10.2 — categories and operators must all belong to the same side.
 test('a cross-side category and operator combination is rejected before sending', async ({
   page,

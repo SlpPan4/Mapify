@@ -80,9 +80,6 @@ onBeforeUnmount(() => {
             <router-link to="/offline" class="nav-menu-link" @click="closeMenu">
               Offline
             </router-link>
-            <router-link to="/constructor" class="nav-menu-link" @click="closeMenu">
-              Constructor
-            </router-link>
           </div>
         </div>
       </nav>
