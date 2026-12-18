@@ -86,7 +86,22 @@ Startup initialization is transactional and idempotent. It never resets the SQLi
 
 `Seeding:IncludeDemo` controls demo data. Set it with the `Seeding__IncludeDemo=true` environment variable when needed.
 
-ASP.NET Core reads these values from either JSON configuration or environment variables. The JSON paths are `AdminApi:Key` and `Seeding:IncludeDemo`; their environment-variable equivalents are `AdminApi__Key` and `Seeding__IncludeDemo` (a double underscore replaces `:`). Outside Development, provide admin keys through the environment or a secret manager rather than committing them to an appsettings file.
+ASP.NET Core reads these values from either JSON configuration or environment variables. The JSON paths are `AdminApi:Key`, `Seeding:IncludeDemo`, and `ConnectionStrings:Default`; their environment-variable equivalents are `AdminApi__Key`, `Seeding__IncludeDemo`, and `ConnectionStrings__Default` (a double underscore replaces `:`). Outside Development, provide admin keys through the environment or a secret manager rather than committing them to an appsettings file.
+
+For example, an appsettings file can select the SQLite database independently of the backend source files:
+
+```json
+{
+  "ConnectionStrings": {
+    "Default": "Data Source=/var/lib/mapify/database.db"
+  },
+  "Seeding": {
+    "IncludeDemo": false
+  }
+}
+```
+
+Use an absolute path that the backend process can write. SQLite creates the database file, but the parent directory must already exist. A Windows path can be written as `Data Source=C:/MapifyData/database.db`. Selecting a new filename creates a separate empty database; it does not copy or delete the previous file.
 
 | Environment | Default behavior |
 | --- | --- |

@@ -113,6 +113,8 @@ The backend separates table DDL, reference data, and optional demo content:
 
 Use `Seeding:IncludeDemo` in configuration or `Seeding__IncludeDemo=true` as an environment variable. Development defaults to demo enabled and sets it explicitly; integration tests enable it explicitly in `CustomWebApplicationFactory`; outside Development, including Production, the default is `false`. Production strategies and submissions are runtime SQLite data created through the admin panel and public forms, not a SQL fixture.
 
+The SQLite location is also configurable without changing backend source files. Set `ConnectionStrings:Default` in JSON or `ConnectionStrings__Default` in the environment, for example `ConnectionStrings__Default='Data Source=/var/lib/mapify/database.db'`. For Docker Compose, set `ConnectionStrings__Default=Data Source=/app/data/production.db` in the root `.env`; this path is inside the backend container on the `backend-data` volume. The default remains `/app/data/database.db`. Selecting a new filename starts a separate empty database and leaves the previous file untouched.
+
 Initialization is transactional, idempotent, and non-destructive. Turning demo seeding off never deletes existing demo or user records, and records are never deleted by a list of old demo IDs. For a clean production database, use a new empty volume. `docker compose down -v` also wipes the existing database volume and must not be used merely to change seed settings.
 
 ## Repository structure
