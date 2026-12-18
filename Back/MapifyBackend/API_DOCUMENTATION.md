@@ -419,7 +419,7 @@ Response `404 Not Found`:
 
 `PATCH /api/strats/{id}`
 
-Partially updates an existing strategy. Only provided fields are changed.
+Partially updates an existing strategy. Only provided fields are changed. If `mapName` changes the map and `bombsiteId` is omitted, the previous bombsite is cleared; patching the same map preserves it. A provided `bombsiteId` must belong to the resulting map.
 
 Request:
 

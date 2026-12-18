@@ -217,7 +217,7 @@ API-модули (`strats.js`, `categories.js`, `operators.js`, `maps.js`, `bomb
 - `StratsView.vue` filters the loaded summary by name, side, map, bombsite, category, and operator. The bombsite filter is disabled until a map is selected and resets when the map changes.
 - Categories have no `Description` or `CreatedAt` fields, so the table displays only `ID`, `Name`, `Side`, `Strats`, and `Actions`.
 - API-модуль `maps.js` покрывает публичный `GET /api/maps`/`GET /api/maps/{id}` и админские `POST/PUT/DELETE /api/admin/maps...`; бомбсайты — отдельный модуль `bombsites.js` (`/api/admin/maps/{mapId}/bombsites...`). Изменения бомбсайтов применяются диффом (create/update/delete по одному вызову) при сохранении карты.
-- `/operators` supports full CRUD through `src/api/operators.js` and `OperatorFormModal.vue`. Used operators cannot change side or be deleted (`409`); the server error is shown via toast. Strategy video URLs are checked in `StratFormModal.vue` before the API call, but backend validation remains authoritative.
+- `/operators` supports full CRUD through `src/api/operators.js` and `OperatorFormModal.vue`. Used operators cannot change side or be deleted (`409`); the server error is shown via toast. Strategy video URLs are checked in `StratFormModal.vue` before the API call, but backend validation remains authoritative. Changing the strategy side clears selected categories and operators so hidden incompatible assignments are not submitted.
 
 ## Полезные ссылки
 

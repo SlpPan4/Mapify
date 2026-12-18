@@ -83,6 +83,13 @@ const filteredOperators = computed(() =>
   props.operators?.filter((o) => o.side === form.value.side) || []
 )
 
+function changeSide(side) {
+  if (form.value.side === side) return
+  form.value.side = side
+  form.value.categoryIds = []
+  form.value.operatorIds = []
+}
+
 function toggleCategory(id) {
   const set = new Set(form.value.categoryIds)
   set.has(id) ? set.delete(id) : set.add(id)
@@ -152,7 +159,7 @@ function handleClose() {
                 v-for="s in ['Attack', 'Defense']"
                 :key="s"
                 type="button"
-                @click="form.side = s; form.operatorIds = []"
+                @click="changeSide(s)"
                 class="flex-1 py-2 rounded text-sm font-semibold border transition-colors"
                 :class="form.side === s
                   ? s === 'Attack'

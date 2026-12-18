@@ -507,6 +507,81 @@ public class StratsControllerTests : ControllerTestsBase
     }
 
     [Fact]
+    public async Task PatchStrat_MapChangeWithoutBombsite_ClearsPreviousBombsite()
+    {
+        await AssignBombsiteToFirstStrat(31);
+
+        var response = await Client.PatchAsJsonAsync("/api/strats/1", new StratPatchRequest
+        {
+            MapName = "Oregon"
+        });
+
+        response.EnsureSuccessStatusCode();
+        var result = await (await Client.GetAsync("/api/strats/1")).ReadApiResponseAsync<StratDetail>();
+        Assert.Equal(1, result?.Data?.Map.Id);
+        Assert.Null(result?.Data?.Bombsite);
+    }
+
+    [Fact]
+    public async Task PatchStrat_SameMapWithoutBombsite_PreservesBombsite()
+    {
+        await AssignBombsiteToFirstStrat(31);
+
+        var response = await Client.PatchAsJsonAsync("/api/strats/1", new StratPatchRequest
+        {
+            MapName = "Coastline"
+        });
+
+        response.EnsureSuccessStatusCode();
+        var result = await (await Client.GetAsync("/api/strats/1")).ReadApiResponseAsync<StratDetail>();
+        Assert.Equal(7, result?.Data?.Map.Id);
+        Assert.Equal(31, result?.Data?.Bombsite?.Id);
+    }
+
+    [Fact]
+    public async Task PatchStrat_MapChangeWithNewBombsite_PersistsNewBombsite()
+    {
+        await AssignBombsiteToFirstStrat(31);
+
+        var response = await Client.PatchAsJsonAsync("/api/strats/1", new StratPatchRequest
+        {
+            MapName = "Oregon",
+            BombsiteId = 1
+        });
+
+        response.EnsureSuccessStatusCode();
+        var result = await (await Client.GetAsync("/api/strats/1")).ReadApiResponseAsync<StratDetail>();
+        Assert.Equal(1, result?.Data?.Map.Id);
+        Assert.Equal(1, result?.Data?.Bombsite?.Id);
+    }
+
+    [Fact]
+    public async Task PatchStrat_MapChangeWithPreviousBombsite_ReturnsBadRequestAndPreservesStrat()
+    {
+        await AssignBombsiteToFirstStrat(31);
+
+        var response = await Client.PatchAsJsonAsync("/api/strats/1", new StratPatchRequest
+        {
+            MapName = "Oregon",
+            BombsiteId = 31
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var result = await (await Client.GetAsync("/api/strats/1")).ReadApiResponseAsync<StratDetail>();
+        Assert.Equal(7, result?.Data?.Map.Id);
+        Assert.Equal(31, result?.Data?.Bombsite?.Id);
+    }
+
+    private async Task AssignBombsiteToFirstStrat(int bombsiteId)
+    {
+        var response = await Client.PatchAsJsonAsync("/api/strats/1", new StratPatchRequest
+        {
+            BombsiteId = bombsiteId
+        });
+        response.EnsureSuccessStatusCode();
+    }
+
+    [Fact]
     public async Task GetSummary_IncludesBombsite()
     {
         var request = new StratRequest
