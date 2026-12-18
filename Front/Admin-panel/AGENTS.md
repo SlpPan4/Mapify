@@ -9,8 +9,8 @@ Mapify Admin Panel — одностраничное веб-приложение 
 
 - просмотра дашборда с pending-заявками и общей статистикой;
 - модерации заявок на стратки и категории (approve / reject / просмотр);
-- управления стратками (CRUD, привязка категорий, оперативников и бомбсайтов);
-- category management (create/edit/delete, including protected side changes);
+- strategy management (CRUD, category/operator/bombsite assignments, and name/side/map/bombsite/category/operator filters; bombsite options depend on the selected map);
+- category management (create/edit/delete, protected side changes and deletion, public-strat usage counts, and a per-category strategy list);
 - map and bombsite management (CRUD; map deletion is blocked while strats reference it);
 - operator management (view/create/edit/delete, with loading/empty/error states and protected deletion/side changes).
 
@@ -74,6 +74,7 @@ C:/prog/Mapify/Front/Admin-panel
         │   ├── StatusBadge.vue
         │   ├── StratFormModal.vue
         │   ├── CategoryFormModal.vue
+        │   ├── CategoryStratsModal.vue
         │   ├── OperatorFormModal.vue
         │   ├── MapFormModal.vue
         │   ├── SubmissionDetailSlideOver.vue
@@ -212,8 +213,9 @@ API-модули (`strats.js`, `categories.js`, `operators.js`, `maps.js`, `bomb
 
 ## Известные ограничения
 
-- Category management uses `PUT /api/categories/{id}` and `DELETE /api/categories/{id}`. The backend allows renaming a used category but returns `409` for a side change or deletion while public strats or pending submissions reference it.
-- Categories have no `Description` or `CreatedAt` fields, so the table displays only `ID`, `Name`, `Side`, and `Actions`.
+- Category management uses `PUT /api/categories/{id}` and `DELETE /api/categories/{id}`. The backend allows renaming a used category but returns `409` for a side change or deletion while public strats or pending submissions reference it. The table computes public-strat counts from one `GET /api/strats/summary` request; `CategoryStratsModal.vue` loads a category's public strats on demand through `GET /api/strats/category/{id}`.
+- `StratsView.vue` filters the loaded summary by name, side, map, bombsite, category, and operator. The bombsite filter is disabled until a map is selected and resets when the map changes.
+- Categories have no `Description` or `CreatedAt` fields, so the table displays only `ID`, `Name`, `Side`, `Strats`, and `Actions`.
 - API-модуль `maps.js` покрывает публичный `GET /api/maps`/`GET /api/maps/{id}` и админские `POST/PUT/DELETE /api/admin/maps...`; бомбсайты — отдельный модуль `bombsites.js` (`/api/admin/maps/{mapId}/bombsites...`). Изменения бомбсайтов применяются диффом (create/update/delete по одному вызову) при сохранении карты.
 - `/operators` supports full CRUD through `src/api/operators.js` and `OperatorFormModal.vue`. Used operators cannot change side or be deleted (`409`); the server error is shown via toast. Strategy video URLs are checked in `StratFormModal.vue` before the API call, but backend validation remains authoritative.
 

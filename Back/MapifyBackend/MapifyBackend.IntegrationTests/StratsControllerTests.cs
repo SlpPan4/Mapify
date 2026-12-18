@@ -161,6 +161,17 @@ public class StratsControllerTests : ControllerTestsBase
     }
 
     [Fact]
+    public async Task GetStratsByCategory_ExistingWithoutStrats_ReturnsEmptyList()
+    {
+        var response = await Client.GetAsync("/api/strats/category/2");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.ReadApiResponseAsync<List<Strat>>();
+        Assert.NotNull(result?.Data);
+        Assert.Empty(result.Data);
+    }
+
+    [Fact]
     public async Task GetStratsByCategory_NonExisting_ReturnsNotFound()
     {
         var response = await Client.GetAsync("/api/strats/category/9999");

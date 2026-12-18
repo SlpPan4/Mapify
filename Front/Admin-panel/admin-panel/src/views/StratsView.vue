@@ -26,26 +26,54 @@ const operators = ref([])
 const maps = ref([])
 const search = ref('')
 const sideFilter = ref('all')
+const mapFilter = ref('all')
 const bombsiteFilter = ref('all')
+const categoryFilter = ref('all')
+const operatorFilter = ref('all')
 const loading = ref(false)
 const modal = ref({ open: false, mode: 'create', strat: null })
 
 const bombsiteOptions = computed(() => {
+  if (mapFilter.value === 'all') return []
   const seen = new Map()
   for (const s of strats.value) {
+    if (String(s.map?.id) !== mapFilter.value) continue
     if (s.bombsite && !seen.has(s.bombsite.id)) seen.set(s.bombsite.id, s.bombsite.name)
   }
-  return [...seen.entries()].map(([id, name]) => ({ id, name }))
+  return [...seen.entries()]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name))
 })
+
+const hasActiveFilters = computed(() =>
+  search.value !== ''
+  || sideFilter.value !== 'all'
+  || mapFilter.value !== 'all'
+  || bombsiteFilter.value !== 'all'
+  || categoryFilter.value !== 'all'
+  || operatorFilter.value !== 'all'
+)
 
 const rows = computed(() => {
   return strats.value.filter((s) => {
     if (sideFilter.value !== 'all' && s.side !== sideFilter.value) return false
+    if (mapFilter.value !== 'all' && String(s.map?.id) !== mapFilter.value) return false
     if (bombsiteFilter.value !== 'all' && String(s.bombsite?.id) !== bombsiteFilter.value) return false
+    if (categoryFilter.value !== 'all' && !s.categories?.some((c) => String(c.id) === categoryFilter.value)) return false
+    if (operatorFilter.value !== 'all' && !s.operators?.some((o) => String(o.id) === operatorFilter.value)) return false
     if (search.value && !s.name.toLowerCase().includes(search.value.toLowerCase())) return false
     return true
   })
 })
+
+function clearFilters() {
+  search.value = ''
+  sideFilter.value = 'all'
+  mapFilter.value = 'all'
+  bombsiteFilter.value = 'all'
+  categoryFilter.value = 'all'
+  operatorFilter.value = 'all'
+}
 
 async function loadStrats() {
   loading.value = true
@@ -190,12 +218,52 @@ onMounted(() => {
         </button>
       </div>
       <select
-        v-model="bombsiteFilter"
+        id="filter-map"
+        v-model="mapFilter"
+        aria-label="Filter by map"
+        @change="bombsiteFilter = 'all'"
         class="bg-[#1C1C1F] border border-[#2A2A2E] rounded text-xs text-[#9CA3AF] px-3 py-2 focus:outline-none focus:border-[#DC2626] transition-colors"
       >
-        <option value="all">All Bombsites</option>
+        <option value="all">All Maps</option>
+        <option v-for="map in maps" :key="map.id" :value="String(map.id)">{{ map.name }}</option>
+      </select>
+      <select
+        id="filter-bombsite"
+        v-model="bombsiteFilter"
+        aria-label="Filter by bombsite"
+        :disabled="mapFilter === 'all'"
+        :class="mapFilter === 'all' ? 'opacity-50 cursor-not-allowed' : ''"
+        class="bg-[#1C1C1F] border border-[#2A2A2E] rounded text-xs text-[#9CA3AF] px-3 py-2 focus:outline-none focus:border-[#DC2626] transition-colors"
+      >
+        <option value="all">{{ mapFilter === 'all' ? 'Select a map first' : 'All Bombsites' }}</option>
         <option v-for="b in bombsiteOptions" :key="b.id" :value="String(b.id)">{{ b.name }}</option>
       </select>
+      <select
+        id="filter-category"
+        v-model="categoryFilter"
+        aria-label="Filter by category"
+        class="bg-[#1C1C1F] border border-[#2A2A2E] rounded text-xs text-[#9CA3AF] px-3 py-2 focus:outline-none focus:border-[#DC2626] transition-colors"
+      >
+        <option value="all">All Categories</option>
+        <option v-for="category in categories" :key="category.id" :value="String(category.id)">{{ category.name }}</option>
+      </select>
+      <select
+        id="filter-operator"
+        v-model="operatorFilter"
+        aria-label="Filter by operator"
+        class="bg-[#1C1C1F] border border-[#2A2A2E] rounded text-xs text-[#9CA3AF] px-3 py-2 focus:outline-none focus:border-[#DC2626] transition-colors"
+      >
+        <option value="all">All Operators</option>
+        <option v-for="operator in operators" :key="operator.id" :value="String(operator.id)">{{ operator.name }}</option>
+      </select>
+      <button
+        v-if="hasActiveFilters"
+        type="button"
+        @click="clearFilters"
+        class="px-3 py-2 text-xs text-[#9CA3AF] hover:text-white rounded border border-[#2A2A2E] hover:border-[#DC2626] transition-colors"
+      >
+        Clear filters
+      </button>
       <div class="flex-1"></div>
       <button
         @click="openCreateModal"

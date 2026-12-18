@@ -255,15 +255,15 @@ public class StratsController : ControllerBase
     /// Returns all strategies in a category.
     /// </summary>
     /// <param name="id">The category ID.</param>
-    /// <returns>A list of strategies in the category.</returns>
+    /// <returns>A list of strategies in the category, or 404 if the category does not exist.</returns>
     [HttpGet("category/{id}")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ApiResponse<List<Strat>>))]
     [ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(ApiResponse<object>))]
     public async Task<IActionResult> GetStratsByCategory(int id)
     {
         var strats = await _stratService.GetStratsByCategory(id);
-        if (strats == null || strats.Count == 0)
-            return NotFound(ApiResponse.NotFound($"No strats found in category {id}"));
+        if (strats == null)
+            return NotFound(ApiResponse.NotFound($"Category by id {id} was not found"));
 
         return Ok(ApiResponse.Success(strats));
     }

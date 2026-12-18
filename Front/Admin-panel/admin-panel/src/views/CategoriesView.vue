@@ -2,17 +2,22 @@
 import { ref, computed, onMounted } from 'vue'
 import SideBadge from '../components/SideBadge.vue'
 import CategoryFormModal from '../components/CategoryFormModal.vue'
+import CategoryStratsModal from '../components/CategoryStratsModal.vue'
 import { useToast } from '../composables/useToast.js'
 import { getCategories, createCategory, updateCategory, deleteCategory } from '../api/categories.js'
-import { getStratsByCategory } from '../api/strats.js'
+import { getStratsSummary, getStratsByCategory } from '../api/strats.js'
+import { getMaps } from '../api/maps.js'
 
 const { addToast } = useToast()
 
 const categories = ref([])
+const strats = ref([])
+const maps = ref([])
 const search = ref('')
 const sideFilter = ref('all')
 const loading = ref(false)
 const modal = ref({ open: false, mode: 'create', category: null })
+const stratsModal = ref({ open: false, category: null, strats: [], loading: false, error: '' })
 
 const rows = computed(() => {
   return categories.value.filter((c) => {
@@ -22,11 +27,27 @@ const rows = computed(() => {
   })
 })
 
+const stratCounts = computed(() => {
+  const counts = new Map()
+  for (const strat of strats.value) {
+    for (const category of strat.categories || []) {
+      counts.set(category.id, (counts.get(category.id) || 0) + 1)
+    }
+  }
+  return counts
+})
+
 async function loadCategories() {
   loading.value = true
   try {
-    const list = await getCategories()
+    const [list, summary, mapList] = await Promise.all([
+      getCategories(),
+      getStratsSummary(),
+      getMaps(),
+    ])
     categories.value = list || []
+    strats.value = summary || []
+    maps.value = mapList || []
   } catch (error) {
     addToast(error.message || 'Failed to load categories', 'error')
   } finally {
@@ -34,13 +55,31 @@ async function loadCategories() {
   }
 }
 
-async function getStratCount(categoryId) {
+function getStratCount(categoryId) {
+  return stratCounts.value.get(categoryId) || 0
+}
+
+async function openStratsModal(category) {
+  stratsModal.value = { open: true, category, strats: [], loading: true, error: '' }
   try {
-    const strats = await getStratsByCategory(categoryId)
-    return strats?.length || 0
-  } catch {
-    return 0
+    const list = await getStratsByCategory(category.id)
+    if (stratsModal.value.category?.id === category.id) {
+      stratsModal.value.strats = list || []
+    }
+  } catch (error) {
+    if (stratsModal.value.category?.id === category.id) {
+      stratsModal.value.error = error.message || 'Failed to load category strats'
+    }
+    addToast(error.message || 'Failed to load category strats', 'error')
+  } finally {
+    if (stratsModal.value.category?.id === category.id) {
+      stratsModal.value.loading = false
+    }
   }
+}
+
+function closeStratsModal() {
+  stratsModal.value = { open: false, category: null, strats: [], loading: false, error: '' }
 }
 
 async function handleDelete(id) {
@@ -117,7 +156,7 @@ onMounted(() => {
       <table v-else class="w-full">
         <thead>
           <tr class="border-b border-[#2A2A2E]">
-            <th v-for="h in ['ID', 'Name', 'Side', 'Actions']" :key="h" class="text-left text-[10px] text-[#9CA3AF] font-mono tracking-widest uppercase px-5 py-2.5 whitespace-nowrap">
+            <th v-for="h in ['ID', 'Name', 'Side', 'Strats', 'Actions']" :key="h" class="text-left text-[10px] text-[#9CA3AF] font-mono tracking-widest uppercase px-5 py-2.5 whitespace-nowrap">
               {{ h }}
             </th>
           </tr>
@@ -133,7 +172,22 @@ onMounted(() => {
             <td class="px-5 py-3.5"><span class="text-white text-sm font-semibold">{{ row.name }}</span></td>
             <td class="px-5 py-3.5"><SideBadge :side="row.side" /></td>
             <td class="px-5 py-3.5">
+              <span class="px-2 py-1 bg-[#141416] border border-[#2A2A2E] rounded text-[#9CA3AF] text-xs font-mono" :title="`${getStratCount(row.id)} public strats`">
+                {{ getStratCount(row.id) }}
+              </span>
+            </td>
+            <td class="px-5 py-3.5">
               <div class="flex items-center gap-1.5">
+                <button
+                  @click="openStratsModal(row)"
+                  class="w-7 h-7 flex items-center justify-center rounded text-[#9CA3AF] hover:text-white hover:bg-[#141416] border border-transparent hover:border-[#2A2A2E] transition-all"
+                  title="View strats"
+                  :aria-label="`View strats using ${row.name}`"
+                >
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
+                  </svg>
+                </button>
                 <button
                   @click="modal = { open: true, mode: 'edit', category: row }"
                   class="w-7 h-7 flex items-center justify-center rounded text-[#9CA3AF] hover:text-white hover:bg-[#141416] border border-transparent hover:border-[#2A2A2E] transition-all"
@@ -165,6 +219,15 @@ onMounted(() => {
       :category="modal.category"
       @close="modal = { open: false, mode: 'create', category: null }"
       @save="handleSave"
+    />
+    <CategoryStratsModal
+      :open="stratsModal.open"
+      :category="stratsModal.category"
+      :strats="stratsModal.strats"
+      :maps="maps"
+      :loading="stratsModal.loading"
+      :error="stratsModal.error"
+      @close="closeStratsModal"
     />
   </div>
 </template>

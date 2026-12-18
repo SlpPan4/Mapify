@@ -555,14 +555,16 @@ Response `200 OK`:
 }
 ```
 
-Response `404 Not Found`:
+An existing category with no strategy assignments returns `200 OK` with `"data": []`.
+
+Response `404 Not Found` when the category does not exist:
 
 ```json
 {
   "status": 404,
   "data": null,
   "message": null,
-  "error": "No strats found in category 999"
+  "error": "Category by id 999 was not found"
 }
 ```
 
