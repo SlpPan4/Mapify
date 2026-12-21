@@ -43,6 +43,21 @@ public class MediaAssetTests : ControllerTestsBase
     }
 
     [Fact]
+    public async Task DefaultImport_ExistingOrphanFile_ReconcilesMetadataWithoutOverwritingFile()
+    {
+        string defaultFile = Directory.GetFiles(Factory.MediaRoot, "*", SearchOption.AllDirectories).Single();
+        DateTime lastWrite = File.GetLastWriteTimeUtc(defaultFile);
+        SqliteConnection.ClearAllPools();
+        File.Delete(Factory.DatabasePath);
+
+        Reinitialize();
+
+        Assert.Equal(lastWrite, File.GetLastWriteTimeUtc(defaultFile));
+        Assert.Equal(1, await Scalar<int>("SELECT COUNT(*) FROM media_assets"));
+        Assert.Equal(1, (await GetReference()).Maps.Single(map => map.Id == 3).ActiveLayout!.Version);
+    }
+
+    [Fact]
     public async Task UploadedLayout_BecomesActiveAndDefaultsDoNotReactivate()
     {
         MapLayout original = (await GetReference()).Maps.Single(map => map.Id == 3).ActiveLayout!;

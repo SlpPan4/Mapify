@@ -77,7 +77,8 @@ public static class DefaultAssetImporter
 
         if (asset is null)
         {
-            storage.WriteNewFile(storageKey, bytes);
+            if (!File.Exists(storage.GetAbsolutePath(storageKey)))
+                storage.WriteNewFile(storageKey, bytes);
             int id = connection.QuerySingle<int>(
                 """
                 INSERT INTO media_assets (
