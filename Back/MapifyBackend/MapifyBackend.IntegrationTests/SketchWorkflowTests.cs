@@ -64,6 +64,7 @@ public class SketchWorkflowTests : ControllerTestsBase
         using JsonDocument raw = JsonDocument.Parse(stored);
         Assert.Equal(JsonValueKind.Object, raw.RootElement.ValueKind);
         Assert.Equal("01JOPERATOR0001", raw.RootElement.GetProperty("elements")[0].GetProperty("id").GetString());
+        Assert.Equal("enemy", raw.RootElement.GetProperty("elements")[0].GetProperty("role").GetString());
 
         var layoutUpload = await Client.PostAsync("/api/admin/maps/3/layout",
             MediaAssetTests.ImageForm(

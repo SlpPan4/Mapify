@@ -45,6 +45,7 @@ public sealed class OperatorSketchElement : SketchElement
 {
     public int OperatorId { get; set; }
     public int AssetId { get; set; }
+    [JsonConverter(typeof(SketchOperatorRoleJsonConverter))]
     public SketchOperatorRole? Role { get; set; }
     public double Scale { get; set; } = 1;
     public double Rotation { get; set; }
@@ -56,12 +57,19 @@ public sealed class NoteSketchElement : SketchElement
     public string Text { get; set; } = null!;
 }
 
-[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum SketchOperatorRole
 {
     Friendly,
     Enemy,
     Neutral
+}
+
+public sealed class SketchOperatorRoleJsonConverter : JsonStringEnumConverter<SketchOperatorRole>
+{
+    public SketchOperatorRoleJsonConverter()
+        : base(JsonNamingPolicy.CamelCase)
+    {
+    }
 }
 
 /// <summary>Moderator request that replaces a sketch or clears it when <see cref="Sketch"/> is null.</summary>
