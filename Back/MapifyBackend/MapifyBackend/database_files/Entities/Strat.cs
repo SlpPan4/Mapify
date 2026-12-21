@@ -1,3 +1,4 @@
+using MapifyBackend.Sketches;
 using MapifyBackend.Utility.Enums;
 
 namespace MapifyBackend.database_files;
@@ -13,6 +14,9 @@ public class Strat
 
     /// <summary>The stored game side, or null for an unresolved legacy record.</summary>
     public Side? Side { get; set; }
+
+    /// <summary>The persisted constructor document, or null for legacy records without a sketch.</summary>
+    public SketchDocument? Sketch { get; set; }
 
     public Strat(string stratName, string videoUrl, int mapId)
     {

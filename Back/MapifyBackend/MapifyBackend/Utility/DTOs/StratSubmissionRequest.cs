@@ -1,3 +1,5 @@
+using MapifyBackend.Sketches;
+
 namespace MapifyBackend.Utility.DTOs;
 
 public class StratSubmissionRequest
@@ -10,4 +12,5 @@ public class StratSubmissionRequest
     public string? Side { get; set; }
     public List<int> CategoryIds { get; set; } = [];
     public List<int> OperatorIds { get; set; } = [];
+    public SketchDocument? Sketch { get; set; }
 }

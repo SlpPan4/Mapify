@@ -1,3 +1,4 @@
+using MapifyBackend.Sketches;
 using MapifyBackend.Utility;
 using MapifyBackend.Utility.DTOs;
 using MapifyBackend.Utility.Enums;
@@ -10,14 +11,17 @@ namespace MapifyBackend.database_files;
 public class SubmissionService
 {
     private readonly DatabaseService _db;
+    private readonly SketchService _sketchService;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SubmissionService"/> class.
     /// </summary>
     /// <param name="db">The database service used for data persistence.</param>
-    public SubmissionService(DatabaseService db)
+    /// <param name="sketchService">The sketch validator.</param>
+    public SubmissionService(DatabaseService db, SketchService sketchService)
     {
         _db = db;
+        _sketchService = sketchService;
     }
 
     /// <summary>
@@ -65,6 +69,7 @@ public class SubmissionService
             throw new ValidationException($"All selected categories must belong to {side}");
         if (operators.Any(op => op.Side != side))
             throw new ValidationException($"All selected operators must belong to {side}");
+        await _sketchService.Validate(request.Sketch, request.MapId);
 
         StratSubmission submission = new StratSubmission(
             request.Name,
@@ -74,7 +79,10 @@ public class SubmissionService
             request.Description,
             categoryIds,
             operatorIds,
-            request.BombsiteId);
+            request.BombsiteId)
+        {
+            Sketch = request.Sketch
+        };
 
         return await _db.AddPendingStratSubmission(submission);
     }
@@ -112,6 +120,15 @@ public class SubmissionService
     public async Task<StratSubmission?> GetPendingStratSubmission(int id)
     {
         return await _db.GetPendingStratSubmissionById(id);
+    }
+
+    /// <summary>Replaces or clears a pending strategy sketch after validating it against the submitted map.</summary>
+    public async Task<bool> UpdatePendingStratSketch(int id, SketchDocument? sketch)
+    {
+        StratSubmission? existing = await GetPendingStratSubmission(id);
+        if (existing is null) return false;
+        await _sketchService.Validate(sketch, existing.MapId);
+        return await _db.UpdatePendingStratSketch(id, sketch);
     }
 
     /// <summary>

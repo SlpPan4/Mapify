@@ -1,4 +1,5 @@
 using MapifyBackend.database_files;
+using MapifyBackend.Sketches;
 using MapifyBackend.Utility;
 using MapifyBackend.Utility.Api;
 using MapifyBackend.Utility.DTOs;
@@ -208,6 +209,25 @@ public class StratsController : ControllerBase
         catch (Exception)
         {
             return BadRequest(ApiResponse.BadRequest("Error updating strategy"));
+        }
+    }
+
+    /// <summary>Replaces or clears a published strategy sketch.</summary>
+    [HttpPut("{id:int}/sketch")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ApiResponse))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest, Type = typeof(ApiResponse<object>))]
+    [ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(ApiResponse<object>))]
+    public async Task<IActionResult> UpdateSketch(int id, [FromBody] SketchUpdateRequest request)
+    {
+        try
+        {
+            if (!await _stratService.UpdateSketch(id, request.Sketch))
+                return NotFound(ApiResponse.NotFound($"Strat by ID {id} was not found"));
+            return Ok(ApiResponse.SuccessMessage("Strategy sketch updated"));
+        }
+        catch (ValidationException ex)
+        {
+            return BadRequest(ApiResponse.BadRequest(ex.Message));
         }
     }
 

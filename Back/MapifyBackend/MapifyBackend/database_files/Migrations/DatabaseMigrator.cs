@@ -12,7 +12,8 @@ public static class DatabaseMigrator
     [
         new(1, "add_bombsite_columns", AddBombsiteColumns),
         new(2, "add_explicit_strategy_sides", AddStrategySides),
-        new(3, "add_media_assets_and_map_layouts", AddMediaAssetsAndMapLayouts)
+        new(3, "add_media_assets_and_map_layouts", AddMediaAssetsAndMapLayouts),
+        new(4, "add_versioned_strategy_sketches", AddStrategySketches)
     ];
 
     public static void ApplyPending(SqliteConnection connection, SqliteTransaction transaction)
@@ -162,6 +163,12 @@ public static class DatabaseMigrator
                 ON map_layouts(map_id) WHERE is_active = 1;
             """,
             transaction: transaction);
+    }
+
+    private static void AddStrategySketches(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        EnsureColumn(connection, transaction, "strats", "sketch_json", "sketch_json TEXT NULL");
+        EnsureColumn(connection, transaction, "pending_strat_submissions", "sketch_json", "sketch_json TEXT NULL");
     }
 
     internal static void EnsureColumn(

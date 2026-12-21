@@ -1,3 +1,4 @@
+using MapifyBackend.Sketches;
 using MapifyBackend.Utility.DataNormalizingHelpers;
 
 namespace MapifyBackend.Utility.DTOs;
@@ -18,6 +19,7 @@ public class StratPatchRequest
     public string? Side { get; set; }
     public List<int>? CategoryIds { get; set; }
     public List<int>? OperatorIds { get; set; }
+    public SketchDocument? Sketch { get; set; }
 
     public string? MapName
     {

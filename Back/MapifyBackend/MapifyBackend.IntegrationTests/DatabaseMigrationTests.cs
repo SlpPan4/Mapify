@@ -20,12 +20,12 @@ public class DatabaseMigrationTests : IDisposable
     {
         DatabaseInitializer.EnsureDatabaseCreated(ConnectionString, includeDemo: false);
 
-        Assert.Equal([1, 2, 3], await AppliedVersions());
+        Assert.Equal([1, 2, 3, 4], await AppliedVersions());
         Assert.Equal(
-            ["id", "name", "video_url", "map_id", "description", "bombsite_id", "side"],
+            ["id", "name", "video_url", "map_id", "description", "bombsite_id", "side", "sketch_json"],
             await Columns("strats"));
         Assert.Equal(
-            ["id", "name", "video_url", "map_id", "description", "bombsite_id", "side", "submitted_at"],
+            ["id", "name", "video_url", "map_id", "description", "bombsite_id", "side", "sketch_json", "submitted_at"],
             await Columns("pending_strat_submissions"));
     }
 
@@ -35,7 +35,7 @@ public class DatabaseMigrationTests : IDisposable
         CreateLegacyDatabase(removeBombsiteColumns: false);
         DatabaseInitializer.EnsureDatabaseCreated(ConnectionString, includeDemo: false);
 
-        Assert.Equal([1, 2, 3], await AppliedVersions());
+        Assert.Equal([1, 2, 3, 4], await AppliedVersions());
         Assert.Equal(1, await Scalar<int>(
             "SELECT COUNT(*) FROM pragma_table_info('strats') WHERE name = 'bombsite_id'"));
         Assert.Equal(1, await Scalar<int>(
@@ -48,7 +48,7 @@ public class DatabaseMigrationTests : IDisposable
         CreateLegacyDatabase(removeBombsiteColumns: true);
         DatabaseInitializer.EnsureDatabaseCreated(ConnectionString, includeDemo: false);
 
-        Assert.Equal([1, 2, 3], await AppliedVersions());
+        Assert.Equal([1, 2, 3, 4], await AppliedVersions());
         Assert.Contains("bombsite_id", await Columns("strats"));
         Assert.Contains("bombsite_id", await Columns("pending_strat_submissions"));
     }
@@ -62,7 +62,7 @@ public class DatabaseMigrationTests : IDisposable
 
         DatabaseInitializer.EnsureDatabaseCreated(ConnectionString, includeDemo: false);
 
-        Assert.Equal([1, 2, 3], await AppliedVersions());
+        Assert.Equal([1, 2, 3, 4], await AppliedVersions());
         Assert.Equal(firstAppliedAt, await Scalar<DateTime>(
             "SELECT applied_at FROM schema_migrations WHERE version = 1"));
     }

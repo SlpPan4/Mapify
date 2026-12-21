@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using MapifyBackend.database_files;
 using MapifyBackend.Media;
+using MapifyBackend.Sketches;
 using MapifyBackend.Utility.Api;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -17,6 +18,7 @@ builder.Services.AddSingleton(provider =>
     ?? new MediaOptions());
 builder.Services.AddSingleton<MediaStorage>();
 builder.Services.AddScoped<MediaService>();
+builder.Services.AddScoped<SketchService>();
 builder.Services.AddScoped<StratService>();     // Gets created for each request
 builder.Services.AddScoped<CategoryService>(); // same
 builder.Services.AddScoped<OperatorService>();
@@ -31,6 +33,7 @@ builder.Services.AddControllers();
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
+        options.JsonSerializerOptions.AllowOutOfOrderMetadataProperties = true;
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
 builder.Services.AddCors(options =>

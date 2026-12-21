@@ -1,4 +1,5 @@
 using Dapper;
+using MapifyBackend.Sketches;
 using MapifyBackend.Utility.DTOs;
 using Microsoft.Data.Sqlite;
 
@@ -11,6 +12,11 @@ namespace MapifyBackend.database_files;
 public partial class DatabaseService
 {
     private readonly string _connectionString;
+
+    static DatabaseService()
+    {
+        SqlMapper.AddTypeHandler(new SketchDocumentTypeHandler());
+    }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DatabaseService"/> class.
@@ -74,7 +80,7 @@ public partial class DatabaseService
         }
 
         string whereClause = conditions.Count > 0 ? "WHERE " + string.Join(" AND ", conditions) : string.Empty;
-        string sql = $"SELECT s.id, s.name, s.video_url AS videoUrl, s.map_id AS mapId, s.description, s.bombsite_id AS bombsiteId, s.side FROM strats s {whereClause} ORDER BY s.id";
+        string sql = $"SELECT s.id, s.name, s.video_url AS videoUrl, s.map_id AS mapId, s.description, s.bombsite_id AS bombsiteId, s.side, s.sketch_json AS Sketch FROM strats s {whereClause} ORDER BY s.id";
 
         return (await db.QueryAsync<Strat>(sql, parameters)).ToList();
     }
@@ -93,8 +99,8 @@ public partial class DatabaseService
 
         int stratId = await db.QuerySingleAsync<int>(
             """
-            INSERT INTO strats (name, video_url, map_id, description, bombsite_id, side)
-            VALUES (@name, @videoUrl, @mapId, @description, @bombsiteId, @side);
+            INSERT INTO strats (name, video_url, map_id, description, bombsite_id, side, sketch_json)
+            VALUES (@name, @videoUrl, @mapId, @description, @bombsiteId, @side, @sketch);
             SELECT last_insert_rowid();
             """,
             new
@@ -104,7 +110,8 @@ public partial class DatabaseService
                 mapId = strat.MapId,
                 description = strat.Description,
                 bombsiteId = strat.BombsiteId,
-                side = strat.Side?.ToString()
+                side = strat.Side?.ToString(),
+                sketch = strat.Sketch
             },
             transaction);
 
@@ -121,7 +128,7 @@ public partial class DatabaseService
     public async Task<List<Strat>?> StratsByOperator(int operatorId)
     {
         await using SqliteConnection db = await GetConnectionAsync();
-        string sql = @"SELECT id, name, video_url AS videoUrl, map_id AS mapId, description, bombsite_id AS bombsiteId, side
+        string sql = @"SELECT id, name, video_url AS videoUrl, map_id AS mapId, description, bombsite_id AS bombsiteId, side, sketch_json AS Sketch
                         FROM strats
                         JOIN strat_operators ON strats.id = strat_operators.strat_id
                         WHERE strat_operators.operator_id = @operatorId";
@@ -137,7 +144,7 @@ public partial class DatabaseService
     public async Task<List<Strat>?> StratsByMapId(int mapId)
     {
         await using SqliteConnection db = await GetConnectionAsync();
-        string sql = @"SELECT id, name, video_url AS videoUrl, map_id AS mapId, description, bombsite_id AS bombsiteId, side FROM strats WHERE map_id = @mapId";
+        string sql = @"SELECT id, name, video_url AS videoUrl, map_id AS mapId, description, bombsite_id AS bombsiteId, side, sketch_json AS Sketch FROM strats WHERE map_id = @mapId";
         var result = await db.QueryAsync<Strat>(sql, new { mapId });
         return result.ToList();
     }
@@ -163,7 +170,7 @@ public partial class DatabaseService
     public async Task<Strat?> GetStratById(int stratId)
     {
         await using SqliteConnection db = await GetConnectionAsync();
-        string sql = "SELECT id, name, video_url AS videoUrl, map_id AS mapId, description, bombsite_id AS bombsiteId, side " +
+        string sql = "SELECT id, name, video_url AS videoUrl, map_id AS mapId, description, bombsite_id AS bombsiteId, side, sketch_json AS Sketch " +
                      "FROM strats " +
                      "WHERE id = @strat_id";
         var result = await db.QuerySingleOrDefaultAsync<Strat>(sql, new { strat_id = stratId });
@@ -217,6 +224,7 @@ public partial class DatabaseService
             Map = map!,
             Bombsite = bombsite,
             Side = strat.Side,
+            Sketch = strat.Sketch,
             Categories = categories,
             Operators = operators
         };
@@ -231,7 +239,7 @@ public partial class DatabaseService
         await using SqliteConnection db = await GetConnectionAsync();
 
         List<Strat> strats = (await db.QueryAsync<Strat>(
-            "SELECT id, name, video_url AS videoUrl, map_id AS mapId, description, bombsite_id AS bombsiteId, side FROM strats ORDER BY id")).ToList();
+            "SELECT id, name, video_url AS videoUrl, map_id AS mapId, description, bombsite_id AS bombsiteId, side, sketch_json AS Sketch FROM strats ORDER BY id")).ToList();
 
         List<Map> maps = (await db.QueryAsync<Map>("SELECT id, name FROM maps")).ToList();
         List<Bombsite> allBombsites = (await db.QueryAsync<Bombsite>("SELECT id, map_id AS mapId, name FROM bombsites")).ToList();
@@ -305,7 +313,8 @@ public partial class DatabaseService
                 map_id = @mapId,
                 description = @description,
                 bombsite_id = @bombsiteId,
-                side = @side
+                side = @side,
+                sketch_json = @sketch
             WHERE id = @id;
             """,
             new
@@ -316,7 +325,8 @@ public partial class DatabaseService
                 mapId = strat.MapId,
                 description = strat.Description,
                 bombsiteId = strat.BombsiteId,
-                side = strat.Side?.ToString()
+                side = strat.Side?.ToString(),
+                sketch = strat.Sketch
             },
             transaction);
 
@@ -847,8 +857,8 @@ public partial class DatabaseService
 
         int submissionId = await db.QuerySingleAsync<int>(
             """
-            INSERT INTO pending_strat_submissions (name, video_url, map_id, description, bombsite_id, side)
-            VALUES (@name, @videoUrl, @mapId, @description, @bombsiteId, @side);
+            INSERT INTO pending_strat_submissions (name, video_url, map_id, description, bombsite_id, side, sketch_json)
+            VALUES (@name, @videoUrl, @mapId, @description, @bombsiteId, @side, @sketch);
             SELECT last_insert_rowid();
             """,
             new
@@ -858,7 +868,8 @@ public partial class DatabaseService
                 mapId = submission.MapId,
                 description = submission.Description,
                 bombsiteId = submission.BombsiteId,
-                side = submission.Side?.ToString()
+                side = submission.Side?.ToString(),
+                sketch = submission.Sketch
             },
             transaction);
 
@@ -896,7 +907,7 @@ public partial class DatabaseService
     {
         await using SqliteConnection db = await GetConnectionAsync();
         string sql = """
-                     SELECT id, name, video_url AS VideoUrl, map_id AS MapId, description, bombsite_id AS BombsiteId, side, submitted_at AS SubmittedAt
+                     SELECT id, name, video_url AS VideoUrl, map_id AS MapId, description, bombsite_id AS BombsiteId, side, sketch_json AS Sketch, submitted_at AS SubmittedAt
                      FROM pending_strat_submissions
                      ORDER BY submitted_at ASC, id ASC
                      """;
@@ -920,7 +931,7 @@ public partial class DatabaseService
         await using SqliteConnection db = await GetConnectionAsync();
         StratSubmission? submission = await db.QuerySingleOrDefaultAsync<StratSubmission>(
             """
-            SELECT id, name, video_url AS VideoUrl, map_id AS MapId, description, bombsite_id AS BombsiteId, side, submitted_at AS SubmittedAt
+            SELECT id, name, video_url AS VideoUrl, map_id AS MapId, description, bombsite_id AS BombsiteId, side, sketch_json AS Sketch, submitted_at AS SubmittedAt
             FROM pending_strat_submissions
             WHERE id=@id
             """,
@@ -944,7 +955,7 @@ public partial class DatabaseService
 
         StratSubmission? submission = await db.QuerySingleOrDefaultAsync<StratSubmission>(
             """
-            SELECT id, name, video_url AS VideoUrl, map_id AS MapId, description, bombsite_id AS BombsiteId, side, submitted_at AS SubmittedAt
+            SELECT id, name, video_url AS VideoUrl, map_id AS MapId, description, bombsite_id AS BombsiteId, side, sketch_json AS Sketch, submitted_at AS SubmittedAt
             FROM pending_strat_submissions
             WHERE id=@id
             """,
@@ -959,8 +970,8 @@ public partial class DatabaseService
 
         int stratId = await db.QuerySingleAsync<int>(
             """
-            INSERT INTO strats (name, video_url, map_id, description, bombsite_id, side)
-            VALUES (@name, @videoUrl, @mapId, @description, @bombsiteId, @side);
+            INSERT INTO strats (name, video_url, map_id, description, bombsite_id, side, sketch_json)
+            VALUES (@name, @videoUrl, @mapId, @description, @bombsiteId, @side, @sketch);
             SELECT last_insert_rowid();
             """,
             new
@@ -970,7 +981,8 @@ public partial class DatabaseService
                 mapId = submission.MapId,
                 description = submission.Description,
                 bombsiteId = submission.BombsiteId,
-                side = submission.Side?.ToString()
+                side = submission.Side?.ToString(),
+                sketch = submission.Sketch
             },
             transaction);
 

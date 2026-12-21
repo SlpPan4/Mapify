@@ -1,3 +1,4 @@
+using MapifyBackend.Sketches;
 using MapifyBackend.Utility;
 using MapifyBackend.Utility.DTOs;
 using MapifyBackend.Utility.Enums;
@@ -11,14 +12,17 @@ namespace MapifyBackend.database_files;
 public class StratService
 {
     private readonly DatabaseService _dbService;
+    private readonly SketchService _sketchService;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="StratService"/> class.
     /// </summary>
     /// <param name="databaseService">The database service used for data persistence.</param>
-    public StratService(DatabaseService databaseService)
+    /// <param name="sketchService">The sketch validator.</param>
+    public StratService(DatabaseService databaseService, SketchService sketchService)
     {
         _dbService = databaseService;
+        _sketchService = sketchService;
     }
 
     /// <summary>
@@ -42,11 +46,13 @@ public class StratService
         List<int> categoryIds = request.CategoryIds?.Distinct().ToList() ?? [];
         List<int> operatorIds = request.OperatorIds?.Distinct().ToList() ?? [];
         await ValidateRelationSides(side, categoryIds, operatorIds);
+        await _sketchService.Validate(request.Sketch, mapId.Value);
 
         Strat strat = new Strat(request.Name, request.VideoUrl, mapId.Value, request.Description)
         {
             BombsiteId = request.BombsiteId,
-            Side = side
+            Side = side,
+            Sketch = request.Sketch
         };
         return await _dbService.AddStrat(strat, categoryIds, operatorIds);
     }
@@ -174,6 +180,8 @@ public class StratService
         existing.Description = request.Description;
         existing.BombsiteId = request.BombsiteId;
         existing.Side = side;
+        existing.Sketch = request.Sketch;
+        await _sketchService.Validate(existing.Sketch, existing.MapId);
 
         return await _dbService.UpdateStrat(
             existing,
@@ -222,17 +230,29 @@ public class StratService
 
         if (request.Side is not null)
             existing.Side = Enum.Parse<Side>(request.Side);
+        if (request.Sketch is not null)
+            existing.Sketch = request.Sketch;
 
         List<int> categoryIds = request.CategoryIds?.Distinct().ToList()
             ?? await _dbService.GetStratCategoryIds(id);
         List<int> operatorIds = request.OperatorIds?.Distinct().ToList()
             ?? await _dbService.GetStratOperatorIds(id);
         await ValidateRelationSides(existing.Side, categoryIds, operatorIds);
+        await _sketchService.Validate(existing.Sketch, existing.MapId);
 
         return await _dbService.UpdateStrat(
             existing,
             request.CategoryIds is null ? null : categoryIds,
             request.OperatorIds is null ? null : operatorIds);
+    }
+
+    /// <summary>Replaces or clears a published strategy sketch after validating it against the strategy map.</summary>
+    public async Task<bool> UpdateSketch(int id, SketchDocument? sketch)
+    {
+        Strat? existing = await GetStrat(id);
+        if (existing is null) return false;
+        await _sketchService.Validate(sketch, existing.MapId);
+        return await _dbService.UpdateStratSketch(id, sketch);
     }
 
     private async Task ValidateRelationSides(

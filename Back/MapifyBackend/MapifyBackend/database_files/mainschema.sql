@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS strats (
     description TEXT,
     bombsite_id INT NULL,
     side TEXT NULL CHECK(side IN ('Attack', 'Defense')),
+    sketch_json TEXT NULL,
     FOREIGN KEY (map_id) REFERENCES maps(id),
     FOREIGN KEY (bombsite_id) REFERENCES bombsites(id)
 );
@@ -91,6 +92,7 @@ CREATE TABLE IF NOT EXISTS pending_strat_submissions (
     description TEXT,
     bombsite_id INT NULL,
     side TEXT NULL CHECK(side IN ('Attack', 'Defense')),
+    sketch_json TEXT NULL,
     submitted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (map_id) REFERENCES maps(id),
     FOREIGN KEY (bombsite_id) REFERENCES bombsites(id)

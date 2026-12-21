@@ -1,4 +1,5 @@
 using MapifyBackend.database_files;
+using MapifyBackend.Sketches;
 using MapifyBackend.Utility;
 using MapifyBackend.Utility.Api;
 using MapifyBackend.Utility.DTOs;
@@ -119,6 +120,25 @@ public class SubmissionsController : ControllerBase
             return NotFound(ApiResponse.NotFound($"Strategy submission by ID {id} was not found"));
 
         return Ok(ApiResponse.Success(submission));
+    }
+
+    /// <summary>Replaces or clears a pending strategy sketch.</summary>
+    [HttpPut("admin/strats/{id:int}/sketch")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ApiResponse))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest, Type = typeof(ApiResponse<object>))]
+    [ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(ApiResponse<object>))]
+    public async Task<IActionResult> UpdatePendingStratSketch(int id, [FromBody] SketchUpdateRequest request)
+    {
+        try
+        {
+            if (!await _submissionService.UpdatePendingStratSketch(id, request.Sketch))
+                return NotFound(ApiResponse.NotFound($"Strategy submission by ID {id} was not found"));
+            return Ok(ApiResponse.SuccessMessage("Strategy submission sketch updated"));
+        }
+        catch (ValidationException ex)
+        {
+            return BadRequest(ApiResponse.BadRequest(ex.Message));
+        }
     }
 
     /// <summary>
