@@ -1,6 +1,8 @@
 # Mapify Backend API Documentation
 
-Updated: 2026-12-15
+Updated: 2026-12-22
+
+Constructor contracts: [sketch schema v1](docs/SKETCH_SCHEMA_V1.md), [media and default assets](docs/MEDIA.md), and [SQLite migrations](docs/MIGRATIONS.md).
 
 Base URL during local development depends on the ASP.NET launch profile, usually `http://localhost:{port}`. All endpoints below are relative to that base URL and return JSON.
 
@@ -30,13 +32,14 @@ Base URL during local development depends on the ASP.NET launch profile, usually
 
 Admin routes and all mutating requests are protected by an API key, sent in the `X-Api-Key` header:
 
-- **Protected:** everything under `/api/submissions/admin/...` and `/api/admin/maps/...` (all methods), and all POST/PUT/PATCH/DELETE requests to `/api/strats`, `/api/categories`, `/api/operators`.
-- **Public:** all GET requests, `POST /api/submissions/strats` and `POST /api/submissions/categories` (user submissions), and CORS preflight (OPTIONS).
+- **Protected:** everything under `/api/submissions/admin/...` and `/api/admin/...` (all methods), and all POST/PUT/PATCH/DELETE requests to `/api/strats`, `/api/categories`, `/api/operators`.
+- **Public:** all GET requests, including `/api/assets/{id}/content`, `POST /api/submissions/strats` and `POST /api/submissions/categories` (user submissions), and CORS preflight (OPTIONS).
 - Missing or wrong key → `401 Unauthorized` with the standard error envelope.
 - The key comes from the `AdminApi:Key` configuration value (usually supplied as the `AdminApi__Key` environment variable). In Development it defaults to the public dev key `mapify-dev-admin-key` (see `appsettings.Development.json`). Outside Development the app refuses to start unless a unique key is provided.
 
 - Public frontend submission endpoints should use `/api/submissions/...`, not the direct `/api/strats` or `/api/categories` create endpoints.
-- When submitting a strategy, all selected `categoryIds` must belong to the same `side`, all selected `operatorIds` must belong to the same `side`, and the two sides must match if both lists are provided.
+- Every new strategy and strategy submission requires `side: "Attack"` or `"Defense"`. Missing, lowercase, or otherwise invalid values return `400`; the server never defaults a new record to Attack.
+- Selected `categoryIds` and `operatorIds` must match the submitted/stored strategy side. Sketch operators are independent visual elements and may belong to either side.
 
 ## Data Shapes
 
@@ -49,11 +52,13 @@ Admin routes and all mutating requests are protected by an API key, sent in the 
   "videoUrl": "https://www.youtube.com/watch?v=example",
   "mapId": 7,
   "description": "",
-  "bombsiteId": 31
+  "bombsiteId": 31,
+  "side": "Attack",
+  "sketch": null
 }
 ```
 
-`bombsiteId` is `null` when the strat is not tagged with a bombsite.
+`bombsiteId` is `null` when the strat is not tagged with a bombsite. `side` may be null only on an unresolved legacy record. `sketch` is a typed schema 1 object or null; see [Sketch schema v1](docs/SKETCH_SCHEMA_V1.md).
 
 ### Strat Detail
 
@@ -74,6 +79,8 @@ Returned by `GET /api/strats/{id}`. Includes the related map, bombsite, categori
     "mapId": 7,
     "name": "Site A"
   },
+  "side": "Attack",
+  "sketch": null,
   "categories": [
     {
       "id": 1,
@@ -144,9 +151,15 @@ Every map is seeded with the bombsites `Site A`, `Site B`, `Site C`, `Site D`, a
 {
   "id": 1,
   "name": "Ash",
-  "side": "Attack"
+  "side": "Attack",
+  "iconAssetId": 31,
+  "gadgetAssetId": 32,
+  "iconUrl": "/api/assets/31/content",
+  "gadgetIconUrl": "/api/assets/32/content"
 }
 ```
+
+Asset IDs and URLs are null until the corresponding icon is uploaded. Clients consume the returned URLs and do not construct storage filenames.
 
 ### Strat Submission
 
@@ -158,6 +171,8 @@ Every map is seeded with the bombsites `Site A`, `Site B`, `Site C`, `Site D`, a
   "mapId": 1,
   "bombsiteId": 3,
   "description": "Open attic wall and plant behind half wall.",
+  "side": "Attack",
+  "sketch": null,
   "submittedAt": "2026-06-30T12:00:00",
   "categoryIds": [1, 2],
   "operatorIds": [1, 4]
@@ -274,7 +289,7 @@ Response `404 Not Found`:
 
 `GET /api/strats/summary`
 
-Returns all strategies enriched with their map, bombsite, derived side, categories, and operators. Useful for list views in the admin panel.
+Returns all strategies enriched with their map, bombsite, stored side, categories, and operators. Useful for list views in the admin panel.
 
 Response `200 OK`:
 
@@ -332,11 +347,15 @@ Request:
   "videoUrl": "https://youtube.com/watch?v=example",
   "mapName": "Oregon",
   "description": "Push through attic and plant behind half wall.",
-  "bombsiteId": 1
+  "bombsiteId": 1,
+  "side": "Attack",
+  "categoryIds": [1],
+  "operatorIds": [1],
+  "sketch": null
 }
 ```
 
-All fields except `description` and `bombsiteId` are required. `bombsiteId` is optional; when provided, the bombsite must exist and belong to the strat's map.
+`name`, `videoUrl`, `mapName`, and `side` are required. `description`, `bombsiteId`, relation lists, and `sketch` are optional. A supplied bombsite must belong to the map. Supplied category/operator lists are saved transactionally with side and must match it; omitted lists are empty on create.
 
 Response `201 Created`:
 
@@ -377,7 +396,7 @@ Response `404 Not Found`:
 
 `PUT /api/strats/{id}`
 
-Fully replaces an existing strategy. All fields are required.
+Fully replaces an existing strategy. `name`, `videoUrl`, `mapName`, and `side` are required. Side and any supplied relation replacements are validated and saved in one transaction. Omitted relation lists preserve existing relations, but the update is rejected if they would conflict with a new side. `sketch` replaces the document and may be null to clear it.
 
 Request:
 
@@ -387,11 +406,15 @@ Request:
   "videoUrl": "https://youtube.com/watch?v=example",
   "mapName": "Oregon",
   "description": "Updated description",
-  "bombsiteId": 1
+  "bombsiteId": 1,
+  "side": "Attack",
+  "categoryIds": [1],
+  "operatorIds": [1],
+  "sketch": null
 }
 ```
 
-`bombsiteId` may be `null` to clear the bombsite; when set, the bombsite must belong to the strat's map.
+`bombsiteId` may be `null` to clear the bombsite; when set, it must belong to the strat's map. Relation lists may be supplied to replace or clear relations. An existing sketch must remain valid if the map changes.
 
 Response `200 OK`:
 
@@ -419,7 +442,7 @@ Response `404 Not Found`:
 
 `PATCH /api/strats/{id}`
 
-Partially updates an existing strategy. Only provided fields are changed. If `mapName` changes the map and `bombsiteId` is omitted, the previous bombsite is cleared; patching the same map preserves it. A provided `bombsiteId` must belong to the resulting map.
+Partially updates an existing strategy. Only provided fields are changed. If `mapName` changes the map and `bombsiteId` is omitted, the previous bombsite is cleared; patching the same map preserves it. A provided `bombsiteId` must belong to the resulting map. Side and supplied relation replacements are saved transactionally and must remain consistent. A non-null `sketch` replaces the document; omitted or null leaves it unchanged. Use the sketch endpoint to clear explicitly.
 
 Request:
 
@@ -450,6 +473,25 @@ Response `404 Not Found`:
   "error": "Strat by ID 999 was not found"
 }
 ```
+
+### Replace or Clear Published Sketch
+
+`PUT /api/strats/{id}/sketch`
+
+Requires the API key. The sketch is validated against the strategy's current map. Returns `200 OK` on success, `400 Bad Request` for an invalid document, and `404 Not Found` for an unknown strategy.
+
+```json
+{
+  "sketch": {
+    "schemaVersion": 1,
+    "layoutId": 1,
+    "canvas": { "width": 1280, "height": 840 },
+    "elements": []
+  }
+}
+```
+
+Send `{ "sketch": null }` to clear. See [Sketch schema v1](docs/SKETCH_SCHEMA_V1.md) for elements and limits.
 
 ### Delete Strat
 
@@ -794,7 +836,18 @@ Response `200 OK`:
             "mapId": 1,
             "name": "Site A"
           }
-        ]
+        ],
+        "activeLayout": {
+          "id": 12,
+          "mapId": 1,
+          "version": 2,
+          "assetId": 40,
+          "width": 1280,
+          "height": 840,
+          "isActive": true,
+          "createdAt": "2026-12-21T10:00:00",
+          "contentUrl": "/api/assets/40/content"
+        }
       }
     ],
     "categories": [
@@ -816,6 +869,8 @@ Response `200 OK`:
   "error": null
 }
 ```
+
+`activeLayout` is null when the map has no selected layout. Operators additionally expose `iconAssetId`, `gadgetAssetId`, `iconUrl`, and `gadgetIconUrl`, each nullable. Asset content is publicly available at the returned URL.
 
 Together with `GET /api/strats/summary`, the public PWA loads all data needed for the Home and Library filters in two requests.
 
@@ -977,6 +1032,69 @@ Response `200 OK`:
 ```
 
 Response `404 Not Found` when the bombsite does not exist or belongs to a different map.
+
+## Media Assets and Map Layouts
+
+Upload routes require `X-Api-Key` and `multipart/form-data` with one `file` field. Accepted content is PNG, JPEG, or WebP, verified by decoding rather than trusting extension or MIME headers. SVG is rejected. Defaults are a 10 MiB byte limit and 8192×8192 dimension limit; layouts must be exactly 1280×840. All limits are configurable through `Media:*` / `Media__*` settings.
+
+Invalid content, dimensions, size, or traversal-like filenames return `400 Bad Request`; an unknown map/operator returns `404 Not Found`. Uploaded assets have generated collision-resistant storage names. Replacement preserves old content and references.
+
+### Upload Map Layout
+
+`POST /api/admin/maps/{id}/layout`
+
+Creates the next version, makes it active, and returns `201 Created`. `map_id + version` is unique and only one layout per map is active. Old layouts remain available to old sketches.
+
+```json
+{
+  "status": 201,
+  "data": {
+    "asset": {
+      "id": 40,
+      "assetKey": "upload/generated-id",
+      "kind": "map_layout",
+      "origin": "admin_upload",
+      "storageKey": "uploads/maps/generated-id.png",
+      "originalFilename": "layout.png",
+      "contentType": "image/png",
+      "byteSize": 12345,
+      "width": 1280,
+      "height": 840,
+      "sourceUrl": null,
+      "createdAt": "2026-12-21T10:00:00",
+      "contentUrl": "/api/assets/40/content"
+    },
+    "layout": {
+      "id": 12,
+      "mapId": 3,
+      "version": 2,
+      "assetId": 40,
+      "width": 1280,
+      "height": 840,
+      "isActive": true,
+      "createdAt": "2026-12-21T10:00:00",
+      "contentUrl": "/api/assets/40/content"
+    }
+  },
+  "message": "Map layout uploaded",
+  "error": null
+}
+```
+
+### Upload or Replace Operator and Gadget Icons
+
+- `POST /api/admin/operators/{id}/icon`
+- `POST /api/admin/operators/{id}/gadget-icon`
+
+Returns `200 OK` with media asset metadata and `contentUrl`. The current operator reference changes; previous assets are not overwritten. Startup default import never replaces these custom choices.
+
+### Get Asset Content
+
+`GET /api/assets/{id}/content`
+
+Public endpoint. Returns image bytes with the stored `Content-Type`, ETag, range support, and `Cache-Control: public, max-age=31536000, immutable`. Unknown IDs or missing content return `404 Not Found`. The endpoint exposes assets by database ID only, with no directory listing or arbitrary path input.
+
+See [MEDIA.md](docs/MEDIA.md) for storage, repository defaults, import behavior, and backup instructions.
 
 ## Categories
 
@@ -1402,12 +1520,14 @@ Request:
   "mapId": 1,
   "bombsiteId": 3,
   "description": "Open attic wall and plant behind half wall.",
+  "side": "Attack",
   "categoryIds": [1, 2],
-  "operatorIds": [1, 4]
+  "operatorIds": [1, 4],
+  "sketch": null
 }
 ```
 
-`bombsiteId` is optional; when provided, the bombsite must exist and belong to the submitted map.
+`side`, `name`, `videoUrl`, and `mapId` are required. `bombsiteId` is optional; when provided, it must belong to the submitted map. Selected categories and filter operators must match the submitted side. `sketch` is an optional typed object validated against the submitted map; see [Sketch schema v1](docs/SKETCH_SCHEMA_V1.md).
 
 Response `201 Created`:
 
@@ -1433,23 +1553,14 @@ Response `400 Bad Request`:
 }
 ```
 
-Returned when selected categories or operators have mismatched sides:
+Missing/invalid side, cross-side filter relations, and invalid sketches also return `400 Bad Request`, for example:
 
 ```json
 {
   "status": 400,
   "data": null,
   "message": null,
-  "error": "All selected categories must belong to the same side"
-}
-```
-
-```json
-{
-  "status": 400,
-  "data": null,
-  "message": null,
-  "error": "Selected operators belong to Attack, but selected categories belong to Defense"
+  "error": "All selected categories must belong to Attack"
 }
 ```
 
@@ -1524,6 +1635,8 @@ Response `200 OK`:
       "mapId": 1,
       "bombsiteId": 3,
       "description": "Open attic wall and plant behind half wall.",
+      "side": "Attack",
+      "sketch": null,
       "submittedAt": "2026-06-30T12:00:00",
       "categoryIds": [1, 2],
       "operatorIds": [1, 4]
@@ -1550,6 +1663,8 @@ Response `200 OK`:
     "mapId": 1,
     "bombsiteId": 3,
     "description": "Open attic wall and plant behind half wall.",
+    "side": "Attack",
+    "sketch": null,
     "submittedAt": "2026-06-30T12:00:00",
     "categoryIds": [1, 2],
     "operatorIds": [1, 4]
@@ -1570,9 +1685,17 @@ Response `404 Not Found`:
 }
 ```
 
+### Replace or Clear Pending Sketch
+
+`PUT /api/submissions/admin/strats/{id}/sketch`
+
+Uses the same `{ "sketch": { ... } }` and `{ "sketch": null }` body as the published sketch endpoint. The document is validated against the submitted map. Returns `200 OK`, `400 Bad Request` for invalid content, or `404 Not Found` for an unknown pending submission.
+
 ### Approve Pending Strat Submission
 
 `POST /api/submissions/admin/strats/{id}/approve`
+
+Approval transactionally creates the public strategy and its category/operator relations, copies the complete typed sketch, and removes the pending row. Layout ID, element IDs/types, operator roles, coordinates, scale, rotation, and notes are preserved.
 
 Response `200 OK`:
 
@@ -1752,6 +1875,7 @@ Read endpoints:
 - `GET /api/operators`
 - `GET /api/operators/{id}`
 - `GET /api/operators/by-name/{name}`
+- `GET /api/assets/{id}/content`
 
 Public submission endpoints:
 
@@ -1763,6 +1887,7 @@ Trusted/admin mutation endpoints:
 - `POST /api/strats`
 - `PUT /api/strats/{id}`
 - `PATCH /api/strats/{id}`
+- `PUT /api/strats/{id}/sketch`
 - `DELETE /api/strats/{id}`
 - `POST /api/strats/assign/strat/{stratId}/category/{categoryId}`
 - `DELETE /api/strats/{stratId}/categories/{categoryId}`
@@ -1778,10 +1903,14 @@ Trusted/admin mutation endpoints:
 - `POST /api/admin/maps/{mapId}/bombsites`
 - `PUT /api/admin/maps/{mapId}/bombsites/{id}`
 - `DELETE /api/admin/maps/{mapId}/bombsites/{id}`
+- `POST /api/admin/maps/{id}/layout`
+- `POST /api/admin/operators/{id}/icon`
+- `POST /api/admin/operators/{id}/gadget-icon`
 - `POST /api/operators/{operatorId}/assign/{stratId}`
 - `DELETE /api/operators/{operatorId}/remove/{stratId}`
 - `GET /api/submissions/admin/strats`
 - `GET /api/submissions/admin/strats/{id}`
+- `PUT /api/submissions/admin/strats/{id}/sketch`
 - `POST /api/submissions/admin/strats/{id}/approve`
 - `DELETE /api/submissions/admin/strats/{id}`
 - `GET /api/submissions/admin/categories`

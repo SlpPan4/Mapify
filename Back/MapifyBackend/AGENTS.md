@@ -1,6 +1,6 @@
 # Mapify Backend — Agent Guide
 
-This document is a quick reference for AI coding agents working on the MapifyBackend project.
+This document is a quick reference for AI coding agents working on the MapifyBackend project. Constructor-specific contracts are maintained in `docs/MIGRATIONS.md`, `docs/MEDIA.md`, and `docs/SKETCH_SCHEMA_V1.md`; update them with related changes.
 
 ## Project Overview
 
@@ -15,7 +15,8 @@ The solution contains the main web project (`MapifyBackend/MapifyBackend.csproj`
 - **Database:** SQLite via `Microsoft.Data.Sqlite`
 - **Data access:** Dapper (`Dapper` 2.1.72); no ORM is used or referenced
 - **Rate limiting:** `Microsoft.AspNetCore.RateLimiting` (built into ASP.NET Core)
-- **Serialization:** System.Text.Json with `JsonStringEnumConverter` for enum output
+- **Image validation:** SkiaSharp; uploaded content is decoded as PNG, JPEG, or WebP
+- **Serialization:** System.Text.Json with `JsonStringEnumConverter` for enum output and discriminated sketch elements
 - **IDE metadata:** JetBrains Rider / IntelliJ IDEA files under `.idea/`
 
 ## Project Structure
@@ -27,15 +28,21 @@ MapifyBackend/
 ├── MapifyBackend.csproj                    # Project file and NuGet references
 ├── Controllers/                            # ASP.NET Core API controllers
 │   ├── AdminMapsController.cs
+│   ├── AdminOperatorsController.cs             # Operator/gadget icon uploads
+│   ├── AssetsController.cs                     # Public immutable asset content
 │   ├── CategoriesController.cs
 │   ├── MapsController.cs
 │   ├── OperatorsController.cs
 │   ├── ReferenceController.cs
 │   ├── StratsController.cs
 │   └── SubmissionsController.cs
+├── Assets/Defaults/                        # Repository media manifest and default images
+├── Media/                                  # Upload/storage services and idempotent default import
+├── Sketches/                               # Typed schema 1 contract, validation, Dapper JSON handler
 ├── database_files/
-│   ├── DatabaseInitializer.cs              # Runs schema script on startup, applies column migrations, seeds bombsites
-│   ├── DatabaseService.cs                  # All Dapper/SQLite data access
+│   ├── DatabaseInitializer.cs              # Ordered transactional initialization and seeding
+│   ├── Migrations/DatabaseMigrator.cs      # Versioned, recorded SQLite migrations
+│   ├── DatabaseService.cs                  # Main Dapper/SQLite data access (partial class)
 │   ├── mainschema.sql                      # Table DDL only
 │   ├── reference_data.sql                  # Maps, current operators/categories (always seeded)
 │   ├── demo_data.sql                       # Demo strats, pending submissions, and relations
@@ -73,13 +80,17 @@ MapifyBackend/
 
 MapifyBackend.IntegrationTests/
 ├── ControllerTestsBase.cs                  # Per-test WebApplicationFactory setup; Client sends X-Api-Key by default
-├── CustomWebApplicationFactory.cs          # Isolated temp database; explicit test key and Seeding:IncludeDemo setting
+├── CustomWebApplicationFactory.cs          # Isolated temp database/media; explicit test key and settings
 ├── HttpResponseMessageExtensions.cs        # Test JSON helpers (includes enum converter)
 ├── AdminAuthTests.cs                       # API-key middleware coverage (401 / public routes)
 ├── AdminMapsControllerTests.cs             # Admin map/bombsite CRUD + API-key coverage
 ├── CategoriesControllerTests.cs
 ├── CategoryManagementTests.cs              # Category update, uniqueness, side safety, API key
 ├── DatabaseSeedingTests.cs                 # Demo/reference modes, idempotency, user-data preservation
+├── DatabaseMigrationTests.cs               # Fresh/legacy/repeated migration and final-schema coverage
+├── StrategySideTests.cs                    # Explicit side persistence and relation consistency
+├── MediaAssetTests.cs                      # Defaults, uploads, replacement, validation, asset delivery
+├── SketchWorkflowTests.cs                  # Schema validation and submission-to-public persistence
 ├── MapsControllerTests.cs
 ├── OperatorsControllerTests.cs
 ├── OperatorManagementTests.cs              # Operator CRUD, usage guards, API key
@@ -92,7 +103,7 @@ MapifyBackend.IntegrationTests/
 ## Runtime Architecture
 
 1. `Program.cs` builds the web app, registers services, applies the `AppCors` policy (origins from `Cors:AllowedOrigins`), enables rate limiting (`UseRateLimiter`), registers `ApiKeyAuthMiddleware`, and maps controllers.
-2. On startup, `DatabaseInitializer.EnsureDatabaseCreated()` applies `mainschema.sql` (DDL only) and `reference_data.sql` (maps, current operators/categories), then seeds generic bombsites. It applies `demo_data.sql` only when demo seeding is enabled. All scripts and column migrations run in one transaction with `busy_timeout`; on failure the app fails fast and the database file is left untouched.
+2. After the host is built and configuration overrides are visible, `DatabaseInitializer.EnsureDatabaseCreated()` applies canonical DDL, ordered migrations, `reference_data.sql`, generic bombsites, repository default media, and optional `demo_data.sql`. All database steps run in one transaction with `busy_timeout`; on failure the app fails fast without deleting the database.
 3. `DatabaseService` is registered as a singleton and opens a new `SqliteConnection` per operation, enabling `PRAGMA FOREIGN_KEYS = ON` each time.
 4. Service classes are registered as scoped and contain the application logic between controllers and `DatabaseService`.
 5. Controllers accept JSON requests, call validators/services, and return JSON responses.
@@ -100,7 +111,18 @@ MapifyBackend.IntegrationTests/
 ### Dependency Injection Lifetimes
 
 - `DatabaseService` — Singleton
-- `StratService`, `CategoryService`, `MapService`, `OperatorService`, `BombsiteService`, `SubmissionService`, `ReferenceService` — Scoped
+- `StratService`, `CategoryService`, `MapService`, `OperatorService`, `BombsiteService`, `SubmissionService`, `ReferenceService`, `MediaService`, `SketchService` — Scoped
+- `MediaOptions`, `MediaStorage` — Singleton
+
+### Constructor media and sketches
+
+- Strategy and pending-submission side is explicit on every new write. Relations must match it; unresolved legacy rows may retain null side.
+- `SketchDocument` is a typed schema 1 object with operator/note discriminators. `SketchDocumentTypeHandler` serializes it to `sketch_json` TEXT only at the Dapper boundary. Keep future element types discriminated and versioned.
+- Sketch coordinates are finite layout pixels. Layout/canvas and operator-icon references are validated against the strategy map and media metadata. Sketch operators never join filter relations.
+- Layouts and assets are immutable. New uploads create new asset IDs; activating a layout does not rewrite sketches. Old assets remain available.
+- Runtime files belong below `Media:Root`, with metadata in SQLite. Docker stores database and media together on `/app/data`.
+- Repository defaults are imported idempotently by stable asset key. They never reactivate over an admin layout or replace custom operator icons.
+- Backend rendering/export and future element tools are intentionally not implemented.
 
 ## Build, Run, and Test
 
@@ -136,7 +158,7 @@ By default ASP.NET Core will listen on `http://localhost:{port}` (the exact port
 
 ### Test projects
 
-The solution includes `MapifyBackend.IntegrationTests`, an xUnit project that uses `WebApplicationFactory<Program>` with an isolated temp-file SQLite database for each test.
+The solution includes `MapifyBackend.IntegrationTests`, an xUnit project that uses `WebApplicationFactory<Program>` with an isolated temp-file SQLite database and media directory for each test.
 
 Run the tests:
 
@@ -152,14 +174,18 @@ All controllers live under `/api`:
 
 - `/api/strats` — read/create/delete strats, get strats by category/map/operator, assign/remove categories, enriched summaries
 - `/api/maps` — read all maps, read one map with its bombsites
-- `/api/reference` — public combined payload: all maps with bombsites, categories, and operators (4 queries total, no per-map N+1)
+- `/api/reference` — public maps/bombsites/active layouts, categories, and operators/icon URLs
+- `/api/assets/{id}/content` — public immutable asset content
 - `/api/categories` — read/create/update/delete categories
 - `/api/operators` — read/create/update/delete operators, assign/remove operators from strats
 - `/api/submissions` — public user submissions
   - `POST /api/submissions/strats`
   - `POST /api/submissions/categories`
 - `/api/submissions/admin/...` — pending submission review (list, approve, reject)
-- `/api/admin/maps` — admin map CRUD and bombsite CRUD (all methods require the API key)
+- `/api/admin/maps` — admin map/bombsite CRUD and `POST /api/admin/maps/{id}/layout`
+- `/api/admin/operators/{id}/icon` and `/gadget-icon` — multipart icon uploads
+- `PUT /api/strats/{id}/sketch` — replace/clear a published sketch
+- `PUT /api/submissions/admin/strats/{id}/sketch` — replace/clear a pending sketch
 
 See `API_DOCUMENTATION.md` for full request/response details.
 
@@ -174,10 +200,10 @@ See `API_DOCUMENTATION.md` for full request/response details.
 
 ## Important Implementation Notes
 
-- **API-key authentication** is implemented in `Utility/Api/ApiKeyAuthMiddleware.cs`: admin submission routes and all mutating requests to `/api/strats`, `/api/categories`, `/api/operators` require the `X-Api-Key` header. The key comes from `AdminApi:Key` (env var `AdminApi__Key`); in Development it falls back to the public dev key `mapify-dev-admin-key` from `appsettings.Development.json`, and outside Development the app fails fast if the key is missing or equals the dev key. The key is resolved after `builder.Build()` so `ConfigureAppConfiguration` overrides in tests apply.
+- **API-key authentication** is implemented in `Utility/Api/ApiKeyAuthMiddleware.cs`: everything under `/api/admin` and `/api/submissions/admin`, plus all mutating requests to `/api/strats`, `/api/categories`, `/api/operators`, requires the `X-Api-Key` header. The key comes from `AdminApi:Key` (env var `AdminApi__Key`); in Development it falls back to the public dev key `mapify-dev-admin-key` from `appsettings.Development.json`, and outside Development the app fails fast if the key is missing or equals the dev key. The key is resolved after `builder.Build()` so `ConfigureAppConfiguration` overrides in tests apply.
 - **Rate limiting** protects the public submission POSTs (`POST /api/submissions/strats`, `POST /api/submissions/categories`) via the named policy `submissions` (`Microsoft.AspNetCore.RateLimiting`, fixed window per client IP). Limits come from `RateLimiting:Submissions` (`PermitLimit`, `WindowSeconds`; defaults 10 per 60 s) and are resolved from DI per request so tests can override them. Over-limit requests get `429`.
 - **CORS** uses the named policy `AppCors`: origins come from `Cors:AllowedOrigins`; an empty list means allow-all in Development and deny-by-default in Production.
-- **Database is file-based SQLite** (`database.db`) created in the app output folder. Startup initialization uses `CREATE TABLE IF NOT EXISTS`, transactional non-destructive column migrations, and `INSERT OR IGNORE`, so existing data is preserved and repeated runs do not create duplicates.
+- **Database is file-based SQLite**, configured by `ConnectionStrings:Default` (Docker default `/app/data/database.db`). Canonical DDL and ordered migrations run transactionally, successful versions are recorded in `schema_migrations`, and repeated initialization preserves rows and avoids duplicates.
 - **Schema and content seeds are separate:** `mainschema.sql` contains only DDL; `reference_data.sql` contains environment-independent reference content; `demo_data.sql` contains demo strats/submissions and their relations. Generic bombsites are seeded by `DatabaseInitializer.SeedBombsites`.
 - **Demo seeding is explicit and safe by default:** `Seeding:IncludeDemo` (environment variable `Seeding__IncludeDemo`) controls `demo_data.sql`. Development defaults to `true` and sets it explicitly in `appsettings.Development.json`; integration tests set it explicitly in `CustomWebApplicationFactory`; outside Development an omitted setting defaults to `false`. Production data is created at runtime through the admin/public APIs, not loaded from a SQL fixture.
 - Disabling demo seeding never deletes existing rows. Old demo records in an existing database are retained, and IDs are never used as a reason to delete or replace user data. For a clean production database, start with a new empty volume.
@@ -188,7 +214,7 @@ See `API_DOCUMENTATION.md` for full request/response details.
 - Admin and mutating routes are protected by the `X-Api-Key` middleware; keep it ahead of `MapControllers` and never expose the production key in the repository.
 - User input is validated in `InputValidator`, but SQL is written manually with Dapper parameters. Continue using parameterized queries; never concatenate user input into SQL strings.
 - CORS allows only the origins listed in `Cors:AllowedOrigins`; add deployment origins there (or via `Cors__AllowedOrigins__0`, `Cors__AllowedOrigins__1`, ... env vars) instead of reverting to allow-all.
-- The SQLite database file (`database.db`) sits in the application directory and is created with default permissions. For production, use a persistent volume and proper file permissions.
+- The SQLite database and runtime media require persistent writable storage with appropriate permissions. Docker uses `/app/data`; back up and relocate both together. Runtime media and database files must not be committed.
 
 ## Common Tasks
 
@@ -203,9 +229,10 @@ See `API_DOCUMENTATION.md` for full request/response details.
 ### Change the database schema
 
 1. Edit `MapifyBackend/database_files/mainschema.sql` for DDL only. Keep reference changes in `reference_data.sql` and optional demo fixtures in `demo_data.sql`.
-2. If structural changes require migration, add a transactional, non-destructive, idempotent step to `DatabaseInitializer`; do not introduce EF Core or a heavy migration framework.
+2. Add the next transactional, non-destructive migration to `Migrations/DatabaseMigrator.cs`; make steps idempotent where existing installations may already contain the structure. Never edit a completed migration version—use a new version. Do not introduce EF Core or a heavy migration framework.
 3. If tables are new, Dapper queries in `DatabaseService.cs` will need matching SELECT/INSERT/UPDATE methods.
-4. Rebuild and run; `DatabaseInitializer` will apply the scripts and migrations on startup without deleting user content.
+4. Rebuild and run migration tests plus the full suite; `DatabaseInitializer` applies canonical DDL, migrations, seeds, and default media on startup without deleting user content.
+5. Update `docs/MIGRATIONS.md` and affected API/schema guides.
 
 ### Add tests
 

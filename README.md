@@ -37,9 +37,9 @@ TELEGRAM_BOT_TOKEN=your-bot-token-here
 
 Inside compose the bot talks to the backend at `http://backend:5000/api/` automatically. Without `Front/Telegram/.env` the container exits immediately — the rest of the stack is unaffected. Running the bot locally without Docker works too: the same `.env` is picked up by `src/config.py`.
 
-The admin panel code is mounted into the container, so frontend edits are picked up on the fly (hot reload). The PWA service builds the production bundle and serves it on port 4173, proxying `/api` calls to the backend over the compose network — no extra configuration needed. The backend database lives in the `backend-data` docker volume and survives rebuilds.
+The admin panel code is mounted into the container, so frontend edits are picked up on the fly (hot reload). The PWA service builds the production bundle and serves it on port 4173, proxying `/api` calls to the backend over the compose network — no extra configuration needed. The backend SQLite database and runtime media live together in the `backend-data` Docker volume (`/app/data`) and survive rebuilds.
 
-Stop: `Ctrl+C` or `docker compose down` (add `-v` if you want to wipe the database too).
+Stop: `Ctrl+C` or `docker compose down`. Adding `-v` permanently wipes both the database and uploaded media volume.
 
 ### Running backend tests in Docker
 
@@ -115,7 +115,15 @@ Use `Seeding:IncludeDemo` in configuration or `Seeding__IncludeDemo=true` as an 
 
 The SQLite location is also configurable without changing backend source files. Set `ConnectionStrings:Default` in JSON or `ConnectionStrings__Default` in the environment, for example `ConnectionStrings__Default='Data Source=/var/lib/mapify/database.db'`. For Docker Compose, set `ConnectionStrings__Default=Data Source=/app/data/production.db` in the root `.env`; this path is inside the backend container on the `backend-data` volume. The default remains `/app/data/database.db`. Selecting a new filename starts a separate empty database and leaves the previous file untouched.
 
-Initialization is transactional, idempotent, and non-destructive. Turning demo seeding off never deletes existing demo or user records, and records are never deleted by a list of old demo IDs. For a clean production database, use a new empty volume. `docker compose down -v` also wipes the existing database volume and must not be used merely to change seed settings.
+Initialization is transactional, idempotent, and non-destructive. Ordered versions are recorded in `schema_migrations`; see `Back/MapifyBackend/docs/MIGRATIONS.md`. Turning demo seeding off never deletes existing demo or user records, and records are never deleted by a list of old demo IDs. For a clean production database, use a new empty volume. `docker compose down -v` also wipes the existing database and media volume and must not be used merely to change seed settings.
+
+### Runtime media, uploads, and backup
+
+`Media__Root` defaults to `/app/data/media` in Compose. Repository-provided defaults are imported automatically; admin layout/icon uploads are stored in the same runtime media tree. PNG, JPEG, and WebP are supported. Upload size/dimension limits and the required layout canvas are configurable with `Media__MaxFileBytes`, `Media__MaxWidth`, `Media__MaxHeight`, `Media__LayoutCanvasWidth`, and `Media__LayoutCanvasHeight`; the root `.env.example` lists their defaults.
+
+Back up `/app/data` as one unit so the SQLite metadata and referenced media files stay together. Stop the backend for a simple consistent copy, or coordinate a SQLite online backup with the media copy. To relocate the installation, mount the backed-up directory at `/app/data`, or change `ConnectionStrings__Default` and `Media__Root` together. Restoring only the database does not restore asset content.
+
+Constructor sketch JSON, asset URLs, upload APIs, and default-import behavior are documented in `Back/MapifyBackend/docs/SKETCH_SCHEMA_V1.md`, `Back/MapifyBackend/docs/MEDIA.md`, and `Back/MapifyBackend/API_DOCUMENTATION.md`. Backend image rendering and PNG/SVG sketch export are not implemented.
 
 ## Repository structure
 
