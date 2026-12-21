@@ -8,7 +8,7 @@ namespace MapifyBackend.database_files;
 /// Service for interacting with the SQLite database using Dapper.
 /// Provides CRUD operations for strategies, maps, categories, and operators.
 /// </summary>
-public class DatabaseService
+public partial class DatabaseService
 {
     private readonly string _connectionString;
 
@@ -200,7 +200,7 @@ public class DatabaseService
 
         List<Operator> operators = (await db.QueryAsync<Operator>(
             """
-            SELECT o.id, o.name, o.side
+            SELECT o.id, o.name, o.side, o.icon_asset_id AS IconAssetId, o.gadget_asset_id AS GadgetAssetId
             FROM operators o
             JOIN strat_operators so ON o.id = so.operator_id
             WHERE so.strat_id = @stratId
@@ -236,7 +236,7 @@ public class DatabaseService
         List<Map> maps = (await db.QueryAsync<Map>("SELECT id, name FROM maps")).ToList();
         List<Bombsite> allBombsites = (await db.QueryAsync<Bombsite>("SELECT id, map_id AS mapId, name FROM bombsites")).ToList();
         List<Category> allCategories = (await db.QueryAsync<Category>("SELECT id, name, side FROM categories")).ToList();
-        List<Operator> allOperators = (await db.QueryAsync<Operator>("SELECT id, name, side FROM operators")).ToList();
+        List<Operator> allOperators = (await db.QueryAsync<Operator>("SELECT id, name, side, icon_asset_id AS IconAssetId, gadget_asset_id AS GadgetAssetId FROM operators")).ToList();
 
         Dictionary<int, List<Category>> stratCategories = (await db.QueryAsync<(int stratId, int categoryId)>(
             "SELECT strat_id, category_id FROM strat_categories"))
@@ -1179,7 +1179,7 @@ public class DatabaseService
         await using SqliteConnection db = await GetConnectionAsync();
 
         string sql = """
-                     SELECT id, name, side
+                     SELECT id, name, side, icon_asset_id AS IconAssetId, gadget_asset_id AS GadgetAssetId
                      FROM operators
                      WHERE id=@id
                      """;
@@ -1201,7 +1201,7 @@ public class DatabaseService
             return [];
 
         await using SqliteConnection db = await GetConnectionAsync();
-        string sql = "SELECT id, name, side FROM operators WHERE id IN @ids";
+        string sql = "SELECT id, name, side, icon_asset_id AS IconAssetId, gadget_asset_id AS GadgetAssetId FROM operators WHERE id IN @ids";
         return (await db.QueryAsync<Operator>(sql, new { ids })).ToList();
     }
 
@@ -1246,7 +1246,7 @@ public class DatabaseService
         await using SqliteConnection db = await GetConnectionAsync();
 
         string sql = """
-                     SELECT id, name, side
+                     SELECT id, name, side, icon_asset_id AS IconAssetId, gadget_asset_id AS GadgetAssetId
                      FROM operators
                      """;
         return (await db.QueryAsync<Operator>(sql)).ToList();

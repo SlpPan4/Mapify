@@ -1,18 +1,22 @@
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using MapifyBackend.database_files;
+using MapifyBackend.Media;
 using MapifyBackend.Utility.Api;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Initialize db
 bool isDevelopment = builder.Environment.IsDevelopment();
-bool includeDemo = builder.Configuration.GetValue<bool?>("Seeding:IncludeDemo") ?? isDevelopment;
-string connectionString = builder.Configuration.GetConnectionString("Default") ?? "Data Source=database.db";
-DatabaseInitializer.EnsureDatabaseCreated(connectionString, includeDemo);
 
 // Register services
-builder.Services.AddSingleton(_ => new DatabaseService(connectionString)); // One for all time
+builder.Services.AddSingleton(provider => new DatabaseService(
+    provider.GetRequiredService<IConfiguration>().GetConnectionString("Default")
+    ?? "Data Source=database.db"));
+builder.Services.AddSingleton(provider =>
+    provider.GetRequiredService<IConfiguration>().GetSection("Media").Get<MediaOptions>()
+    ?? new MediaOptions());
+builder.Services.AddSingleton<MediaStorage>();
+builder.Services.AddScoped<MediaService>();
 builder.Services.AddScoped<StratService>();     // Gets created for each request
 builder.Services.AddScoped<CategoryService>(); // same
 builder.Services.AddScoped<OperatorService>();
@@ -69,6 +73,12 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+
+// Initialize after Build() so host and test configuration overrides are visible.
+bool includeDemo = app.Configuration.GetValue<bool?>("Seeding:IncludeDemo") ?? isDevelopment;
+string connectionString = app.Configuration.GetConnectionString("Default") ?? "Data Source=database.db";
+MediaOptions mediaOptions = app.Configuration.GetSection("Media").Get<MediaOptions>() ?? new MediaOptions();
+DatabaseInitializer.EnsureDatabaseCreated(connectionString, includeDemo, mediaOptions.Root);
 
 // Resolve admin API key after Build() so test/host-level configuration overrides are visible.
 // From config in every environment; the dev fallback applies only in Development.

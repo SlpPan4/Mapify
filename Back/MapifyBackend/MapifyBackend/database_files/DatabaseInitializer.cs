@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Dapper;
 using MapifyBackend.database_files.Migrations;
+using MapifyBackend.Media;
 
 namespace MapifyBackend.database_files;
 
@@ -8,7 +9,11 @@ public class DatabaseInitializer
 {
     private static readonly string[] DefaultBombsiteNames = ["Site A", "Site B", "Site C", "Site D", "All"];
 
-    public static void EnsureDatabaseCreated(string connectionString, bool includeDemo)
+    public static void EnsureDatabaseCreated(
+        string connectionString,
+        bool includeDemo,
+        string? mediaRoot = null,
+        string? defaultsRoot = null)
     {
         try
         {
@@ -28,6 +33,16 @@ public class DatabaseInitializer
             ExecuteScript(connection, transaction, "reference_data.sql");
             SeedBombsites(connection, transaction);
             Console.WriteLine("Reference data seed completed.");
+
+            if (mediaRoot is not null)
+            {
+                DefaultAssetImporter.Import(
+                    connection,
+                    transaction,
+                    mediaRoot,
+                    defaultsRoot ?? Path.Combine(AppContext.BaseDirectory, "Assets", "Defaults"));
+                Console.WriteLine("Default media import completed.");
+            }
 
             if (includeDemo)
             {

@@ -10,11 +10,15 @@
     <ItemGroup>
         <PackageReference Include="Dapper" Version="2.1.72" />
         <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.5" />
-        <!-- Явный пин: транзитивная 2.1.11 имеет high-severity advisory GHSA-2m69-gcr7-jv3q -->
+        <PackageReference Include="SkiaSharp" Version="3.119.1" />
+        <!-- Pin the native SQLite library because transitive 2.1.11 has advisory GHSA-2m69-gcr7-jv3q. -->
         <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.13" />
     </ItemGroup>
 
     <ItemGroup>
+        <None Update="Assets\Defaults\**\*">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </None>
         <None Update="database_files\mainschema.sql">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </None>

@@ -11,7 +11,8 @@ public static class DatabaseMigrator
     private static readonly IReadOnlyList<Migration> Migrations =
     [
         new(1, "add_bombsite_columns", AddBombsiteColumns),
-        new(2, "add_explicit_strategy_sides", AddStrategySides)
+        new(2, "add_explicit_strategy_sides", AddStrategySides),
+        new(3, "add_media_assets_and_map_layouts", AddMediaAssetsAndMapLayouts)
     ];
 
     public static void ApplyPending(SqliteConnection connection, SqliteTransaction transaction)
@@ -110,6 +111,55 @@ public static class DatabaseMigrator
                 LIMIT 1
             )
             WHERE side IS NULL;
+            """,
+            transaction: transaction);
+    }
+
+    private static void AddMediaAssetsAndMapLayouts(
+        SqliteConnection connection,
+        SqliteTransaction transaction)
+    {
+        connection.Execute(
+            """
+            CREATE TABLE IF NOT EXISTS media_assets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                asset_key TEXT NOT NULL UNIQUE,
+                kind TEXT NOT NULL CHECK(kind IN ('map_layout', 'operator_icon', 'gadget_icon', 'shared_icon')),
+                origin TEXT NOT NULL CHECK(origin IN ('repository_default', 'admin_upload')),
+                storage_key TEXT NOT NULL UNIQUE,
+                original_filename TEXT NOT NULL,
+                content_type TEXT NOT NULL,
+                byte_size INTEGER NOT NULL,
+                width INTEGER NOT NULL,
+                height INTEGER NOT NULL,
+                source_url TEXT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            """,
+            transaction: transaction);
+
+        EnsureColumn(connection, transaction, "operators", "icon_asset_id",
+            "icon_asset_id INTEGER NULL REFERENCES media_assets(id) ON DELETE RESTRICT");
+        EnsureColumn(connection, transaction, "operators", "gadget_asset_id",
+            "gadget_asset_id INTEGER NULL REFERENCES media_assets(id) ON DELETE RESTRICT");
+
+        connection.Execute(
+            """
+            CREATE TABLE IF NOT EXISTS map_layouts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                map_id INTEGER NOT NULL,
+                version INTEGER NOT NULL CHECK(version > 0),
+                asset_id INTEGER NOT NULL,
+                width INTEGER NOT NULL CHECK(width > 0),
+                height INTEGER NOT NULL CHECK(height > 0),
+                is_active INTEGER NOT NULL DEFAULT 0 CHECK(is_active IN (0, 1)),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(map_id, version),
+                FOREIGN KEY (map_id) REFERENCES maps(id),
+                FOREIGN KEY (asset_id) REFERENCES media_assets(id) ON DELETE RESTRICT
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS ux_map_layouts_one_active
+                ON map_layouts(map_id) WHERE is_active = 1;
             """,
             transaction: transaction);
     }

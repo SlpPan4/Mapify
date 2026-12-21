@@ -12,6 +12,7 @@ services:
       - AdminApi__Key=${ADMIN_API_KEY:-mapify-dev-admin-key}
       - Cors__AllowedOrigins__0=http://localhost:5173
       - ConnectionStrings__Default=${ConnectionStrings__Default:-Data Source=/app/data/database.db}
+      - Media__Root=${Media__Root:-/app/data/media}
     volumes:
       - backend-data:/app/data
     networks:

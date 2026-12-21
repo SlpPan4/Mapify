@@ -1,4 +1,5 @@
 using MapifyBackend.database_files;
+using MapifyBackend.Media;
 using MapifyBackend.Utility;
 using MapifyBackend.Utility.Api;
 using MapifyBackend.Utility.DTOs;
@@ -18,11 +19,16 @@ public class AdminMapsController : ControllerBase
 {
     private readonly MapService _mapService;
     private readonly BombsiteService _bombsiteService;
+    private readonly MediaService _mediaService;
 
-    public AdminMapsController(MapService mapService, BombsiteService bombsiteService)
+    public AdminMapsController(
+        MapService mapService,
+        BombsiteService bombsiteService,
+        MediaService mediaService)
     {
         _mapService = mapService;
         _bombsiteService = bombsiteService;
+        _mediaService = mediaService;
     }
 
     /// <summary>
@@ -210,5 +216,27 @@ public class AdminMapsController : ControllerBase
 
         await _bombsiteService.DeleteBombsite(id);
         return Ok(ApiResponse.SuccessMessage("Bombsite deleted"));
+    }
+
+    /// <summary>Uploads an immutable layout and makes it the map's active version.</summary>
+    [HttpPost("{id:int}/layout")]
+    [ProducesResponseType(StatusCodes.Status201Created, Type = typeof(ApiResponse<UploadedLayout>))]
+    public async Task<IActionResult> UploadLayout(int id, IFormFile file)
+    {
+        try
+        {
+            UploadedLayout uploaded = await _mediaService.UploadLayout(id, file);
+            return Created(
+                uploaded.Asset.ContentUrl,
+                ApiResponse.Created(uploaded, "Map layout uploaded"));
+        }
+        catch (ValidationException ex)
+        {
+            return BadRequest(ApiResponse.BadRequest(ex.Message));
+        }
+        catch (ArgumentException ex)
+        {
+            return NotFound(ApiResponse.NotFound(ex.Message));
+        }
     }
 }

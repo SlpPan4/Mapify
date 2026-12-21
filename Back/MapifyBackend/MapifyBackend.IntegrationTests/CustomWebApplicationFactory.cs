@@ -14,14 +14,26 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
     private readonly string _dbFilePath;
     private readonly bool _includeDemo;
     private readonly SubmissionRateLimitOptions _rateLimitOptions;
+    private readonly long _mediaMaxFileBytes;
+    private readonly int _mediaMaxWidth;
+    private readonly int _mediaMaxHeight;
+
+    public string DatabasePath => _dbFilePath;
+    public string MediaRoot => $"{_dbFilePath}.media";
 
     public CustomWebApplicationFactory(
         int submissionPermitLimit = 1_000_000,
         int submissionWindowSeconds = 60,
-        bool includeDemo = true)
+        bool includeDemo = true,
+        long mediaMaxFileBytes = 10 * 1024 * 1024,
+        int mediaMaxWidth = 8192,
+        int mediaMaxHeight = 8192)
     {
         _dbFilePath = Path.Combine(Path.GetTempPath(), $"mapify_test_{Guid.NewGuid()}.db");
         _includeDemo = includeDemo;
+        _mediaMaxFileBytes = mediaMaxFileBytes;
+        _mediaMaxWidth = mediaMaxWidth;
+        _mediaMaxHeight = mediaMaxHeight;
         // The limit is effectively disabled by default so existing tests do not hit it
         // (all requests share one IP). Rate-limit tests pass their own values.
         _rateLimitOptions = new SubmissionRateLimitOptions
@@ -38,27 +50,18 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["AdminApi:Key"] = TestAdminKey,
-                ["Seeding:IncludeDemo"] = _includeDemo ? "true" : "false"
+                ["Seeding:IncludeDemo"] = _includeDemo ? "true" : "false",
+                ["ConnectionStrings:Default"] = $"Data Source={_dbFilePath}",
+                ["Media:Root"] = MediaRoot,
+                ["Media:MaxFileBytes"] = _mediaMaxFileBytes.ToString(),
+                ["Media:MaxWidth"] = _mediaMaxWidth.ToString(),
+                ["Media:MaxHeight"] = _mediaMaxHeight.ToString()
             });
         });
 
         builder.ConfigureServices(services =>
         {
-            // Remove default DatabaseService registration
-            var descriptor = services.SingleOrDefault(d => d.ServiceType == typeof(DatabaseService));
-            if (descriptor != null)
-            {
-                services.Remove(descriptor);
-            }
-
-            // Register test DatabaseService with isolated temp file
-            string connectionString = $"Data Source={_dbFilePath}";
-            services.AddSingleton(_ => new DatabaseService(connectionString));
-
-            // Initialize test database
-            DatabaseInitializer.EnsureDatabaseCreated(connectionString, _includeDemo);
-
-            // Override rate limits for the test app instance (last registration wins)
+            // Override rate limits for the test app instance (last registration wins).
             services.AddSingleton(_rateLimitOptions);
         });
     }
@@ -71,8 +74,8 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
         {
             if (File.Exists(_dbFilePath))
                 File.Delete(_dbFilePath);
-            // Do not delete the shared database.db created by Program.cs here: on Linux
-            // unlinking an open file breaks parallel factories (SQLITE_READONLY_DBMOVED)
+            if (Directory.Exists(MediaRoot))
+                Directory.Delete(MediaRoot, recursive: true);
         }
         catch
         {

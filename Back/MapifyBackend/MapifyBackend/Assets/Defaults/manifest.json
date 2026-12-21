@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "assets": [
+    {
+      "key": "map.bank.layout.v1",
+      "kind": "map_layout",
+      "path": "maps/bank-v1.png",
+      "map": "Bank",
+      "layoutVersion": 1,
+      "width": 1280,
+      "height": 840
+    }
+  ]
+}

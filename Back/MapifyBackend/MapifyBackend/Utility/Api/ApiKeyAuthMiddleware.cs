@@ -17,7 +17,7 @@ public class ApiKeyAuthMiddleware
     private static readonly string[] AlwaysProtectedPrefixes =
     [
         "/api/submissions/admin",
-        "/api/admin/maps"
+        "/api/admin"
     ];
 
     private static readonly string[] MutatingProtectedPrefixes =

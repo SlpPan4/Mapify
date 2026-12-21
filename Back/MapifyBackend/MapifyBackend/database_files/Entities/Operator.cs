@@ -7,6 +7,10 @@ public class Operator
     public int Id { get; set; }
     public string Name { get; set; } = null!;
     public Side Side { get; set; }
+    public int? IconAssetId { get; set; }
+    public int? GadgetAssetId { get; set; }
+    public string? IconUrl => IconAssetId is null ? null : $"/api/assets/{IconAssetId}/content";
+    public string? GadgetIconUrl => GadgetAssetId is null ? null : $"/api/assets/{GadgetAssetId}/content";
 
     public Operator()
     {
