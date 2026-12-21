@@ -1,5 +1,9 @@
 /obj
 database.db
+*.db-wal
+*.db-shm
+*.db-journal
+/media/
 authds.json
 .db
 node_modules
