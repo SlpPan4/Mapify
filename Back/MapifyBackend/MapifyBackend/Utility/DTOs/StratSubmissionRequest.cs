@@ -7,6 +7,7 @@ public class StratSubmissionRequest
     public string? Description { get; set; }
     public int MapId { get; set; }
     public int? BombsiteId { get; set; }
+    public string? Side { get; set; }
     public List<int> CategoryIds { get; set; } = [];
     public List<int> OperatorIds { get; set; } = [];
 }

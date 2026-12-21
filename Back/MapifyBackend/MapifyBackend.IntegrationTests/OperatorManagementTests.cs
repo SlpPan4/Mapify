@@ -140,6 +140,7 @@ public class OperatorManagementTests : ControllerTestsBase
             Name = "Pending operator use",
             VideoUrl = "https://example.com/video",
             MapId = 1,
+            Side = "Attack",
             OperatorIds = [id]
         };
         var submissionResponse = await Client.PostAsJsonAsync("/api/submissions/strats", submission);

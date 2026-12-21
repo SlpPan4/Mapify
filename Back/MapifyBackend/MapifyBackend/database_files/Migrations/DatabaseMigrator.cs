@@ -10,7 +10,8 @@ public static class DatabaseMigrator
 {
     private static readonly IReadOnlyList<Migration> Migrations =
     [
-        new(1, "add_bombsite_columns", AddBombsiteColumns)
+        new(1, "add_bombsite_columns", AddBombsiteColumns),
+        new(2, "add_explicit_strategy_sides", AddStrategySides)
     ];
 
     public static void ApplyPending(SqliteConnection connection, SqliteTransaction transaction)
@@ -58,6 +59,59 @@ public static class DatabaseMigrator
             "bombsite_id INT REFERENCES bombsites(id)");
         EnsureColumn(connection, transaction, "pending_strat_submissions", "bombsite_id",
             "bombsite_id INT REFERENCES bombsites(id)");
+    }
+
+    private static void AddStrategySides(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        EnsureColumn(connection, transaction, "strats", "side",
+            "side TEXT NULL CHECK(side IN ('Attack', 'Defense'))");
+        EnsureColumn(connection, transaction, "pending_strat_submissions", "side",
+            "side TEXT NULL CHECK(side IN ('Attack', 'Defense'))");
+
+        BackfillConsistentLegacySides(connection, transaction, "strats", "strat_id",
+            "strat_categories", "strat_operators");
+        BackfillConsistentLegacySides(connection, transaction, "pending_strat_submissions", "submission_id",
+            "pending_strat_submission_categories", "pending_strat_submission_operators");
+    }
+
+    private static void BackfillConsistentLegacySides(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string strategyTable,
+        string strategyKey,
+        string categoryTable,
+        string operatorTable)
+    {
+        connection.Execute(
+            $"""
+            UPDATE {strategyTable}
+            SET side = (
+                SELECT related.side
+                FROM (
+                    SELECT c.side FROM {categoryTable} sc
+                    JOIN categories c ON c.id = sc.category_id
+                    WHERE sc.{strategyKey} = {strategyTable}.id
+                    UNION ALL
+                    SELECT o.side FROM {operatorTable} so
+                    JOIN operators o ON o.id = so.operator_id
+                    WHERE so.{strategyKey} = {strategyTable}.id
+                ) related
+                GROUP BY related.side
+                HAVING COUNT(DISTINCT related.side) = 1
+                   AND COUNT(*) = (SELECT COUNT(*) FROM (
+                       SELECT c.side FROM {categoryTable} sc
+                       JOIN categories c ON c.id = sc.category_id
+                       WHERE sc.{strategyKey} = {strategyTable}.id
+                       UNION ALL
+                       SELECT o.side FROM {operatorTable} so
+                       JOIN operators o ON o.id = so.operator_id
+                       WHERE so.{strategyKey} = {strategyTable}.id
+                   ) all_related)
+                LIMIT 1
+            )
+            WHERE side IS NULL;
+            """,
+            transaction: transaction);
     }
 
     internal static void EnsureColumn(

@@ -108,7 +108,7 @@ public class StratsController : ControllerBase
         try
         {
             InputValidator.ValidateStratRequest(request);
-            int stratId = await _stratService.CreateStrat(request.Name, request.VideoUrl, request.MapName, request.Description, request.BombsiteId);
+            int stratId = await _stratService.CreateStrat(request);
             return Created($"/api/strats/{stratId}", ApiResponse.Created(new { stratId }, "Strategy added!"));
         }
         catch (ValidationException ex)

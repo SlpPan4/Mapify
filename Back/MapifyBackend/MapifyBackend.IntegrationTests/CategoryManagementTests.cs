@@ -60,6 +60,7 @@ public class CategoryManagementTests : ControllerTestsBase
             Name = "Pending category use",
             VideoUrl = "https://example.com/video",
             MapId = 1,
+            Side = "Attack",
             CategoryIds = [id]
         });
         Assert.Equal(HttpStatusCode.Created, submissionResponse.StatusCode);
@@ -104,6 +105,7 @@ public class CategoryManagementTests : ControllerTestsBase
             Name = "Pending category deletion guard",
             VideoUrl = "https://example.com/video",
             MapId = 1,
+            Side = "Attack",
             CategoryIds = [id]
         });
         Assert.Equal(HttpStatusCode.Created, submissionResponse.StatusCode);

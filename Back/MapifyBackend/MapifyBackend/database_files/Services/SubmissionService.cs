@@ -57,34 +57,20 @@ public class SubmissionService
                 throw new ArgumentException($"Operator by id {operatorId} does not exist");
         }
 
-        // Validate that selected categories and operators belong to consistent sides.
+        Side side = Enum.Parse<Side>(request.Side!);
         List<Category> categories = await _db.GetCategoriesByIds(categoryIds);
         List<Operator> operators = await _db.GetOperatorsByIds(operatorIds);
 
-        Side? expectedSide = null;
-
-        if (categories.Count > 0)
-        {
-            expectedSide = categories[0].Side;
-            if (categories.Any(c => c.Side != expectedSide))
-                throw new ValidationException("All selected categories must belong to the same side");
-        }
-
-        if (operators.Count > 0)
-        {
-            Side operatorSide = operators[0].Side;
-            if (operators.Any(o => o.Side != operatorSide))
-                throw new ValidationException("All selected operators must belong to the same side");
-
-            if (expectedSide.HasValue && operatorSide != expectedSide.Value)
-                throw new ValidationException(
-                    $"Selected operators belong to {operatorSide}, but selected categories belong to {expectedSide.Value}");
-        }
+        if (categories.Any(category => category.Side != side))
+            throw new ValidationException($"All selected categories must belong to {side}");
+        if (operators.Any(op => op.Side != side))
+            throw new ValidationException($"All selected operators must belong to {side}");
 
         StratSubmission submission = new StratSubmission(
             request.Name,
             request.VideoUrl,
             request.MapId,
+            side,
             request.Description,
             categoryIds,
             operatorIds,

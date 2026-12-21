@@ -66,9 +66,9 @@ public class DatabaseSeedingTests : IDisposable
         await using (var db = new SqliteConnection(ConnectionString))
         {
             await db.ExecuteAsync(
-                "INSERT INTO strats(id, name, video_url, map_id) VALUES (100, 'User strat', 'https://example.com/user', 1)");
+                "INSERT INTO strats(id, name, video_url, map_id, side) VALUES (100, 'User strat', 'https://example.com/user', 1, 'Attack')");
             await db.ExecuteAsync(
-                "INSERT INTO pending_strat_submissions(id, name, video_url, map_id) VALUES (100, 'User submission', 'https://example.com/pending', 1)");
+                "INSERT INTO pending_strat_submissions(id, name, video_url, map_id, side) VALUES (100, 'User submission', 'https://example.com/pending', 1, 'Attack')");
         }
 
         DatabaseInitializer.EnsureDatabaseCreated(ConnectionString, includeDemo: true);
@@ -87,9 +87,9 @@ public class DatabaseSeedingTests : IDisposable
         await using (var db = new SqliteConnection(ConnectionString))
         {
             await db.ExecuteAsync(
-                "INSERT INTO strats(id, name, video_url, map_id) VALUES (1, 'User strat at demo id', 'https://example.com/user', 1)");
+                "INSERT INTO strats(id, name, video_url, map_id, side) VALUES (1, 'User strat at demo id', 'https://example.com/user', 1, 'Attack')");
             await db.ExecuteAsync(
-                "INSERT INTO pending_strat_submissions(id, name, video_url, map_id) VALUES (1, 'User submission at demo id', 'https://example.com/pending', 1)");
+                "INSERT INTO pending_strat_submissions(id, name, video_url, map_id, side) VALUES (1, 'User submission at demo id', 'https://example.com/pending', 1, 'Attack')");
         }
 
         DatabaseInitializer.EnsureDatabaseCreated(ConnectionString, includeDemo: true);

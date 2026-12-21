@@ -359,6 +359,7 @@ public class SubmissionsControllerTests : ControllerTestsBase
             Name = $"TestSubmissionStrat_{Guid.NewGuid()}",
             VideoUrl = "https://example.com",
             MapId = 1,
+            Side = "Attack",
             Description = "Test description",
             CategoryIds = [1],
             OperatorIds = [1]

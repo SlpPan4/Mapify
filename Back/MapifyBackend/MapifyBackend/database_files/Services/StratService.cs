@@ -1,5 +1,6 @@
 using MapifyBackend.Utility;
 using MapifyBackend.Utility.DTOs;
+using MapifyBackend.Utility.Enums;
 
 namespace MapifyBackend.database_files;
 
@@ -29,17 +30,25 @@ public class StratService
     /// <param name="bombsiteId">Optional ID of the bombsite this strategy targets; must belong to the map.</param>
     /// <exception cref="ArgumentException">Thrown when the specified map name or bombsite ID does not exist in the database.</exception>
     /// <exception cref="ValidationException">Thrown when the bombsite does not belong to the map.</exception>
-    public async Task<int> CreateStrat(string name, string videoUrl, string mapName, string? description = null, int? bombsiteId = null)
+    public async Task<int> CreateStrat(StratRequest request)
     {
-        int? mapId = await GetMapIdByName(mapName);
+        int? mapId = await GetMapIdByName(request.MapName);
 
         if (mapId == null)
-            throw new ArgumentException($"Map '{mapName}' does not exist");
+            throw new ArgumentException($"Map '{request.MapName}' does not exist");
 
-        await ValidateBombsiteForMap(bombsiteId, mapId.Value);
+        await ValidateBombsiteForMap(request.BombsiteId, mapId.Value);
+        var side = Enum.Parse<Side>(request.Side!);
+        List<int> categoryIds = request.CategoryIds?.Distinct().ToList() ?? [];
+        List<int> operatorIds = request.OperatorIds?.Distinct().ToList() ?? [];
+        await ValidateRelationSides(side, categoryIds, operatorIds);
 
-        Strat strat = new Strat(name, videoUrl, mapId.Value, description) { BombsiteId = bombsiteId };
-        return await _dbService.AddStrat(strat);
+        Strat strat = new Strat(request.Name, request.VideoUrl, mapId.Value, request.Description)
+        {
+            BombsiteId = request.BombsiteId,
+            Side = side
+        };
+        return await _dbService.AddStrat(strat, categoryIds, operatorIds);
     }
 
     /// <summary>
@@ -152,14 +161,24 @@ public class StratService
             throw new ArgumentException($"Map '{request.MapName}' does not exist");
 
         await ValidateBombsiteForMap(request.BombsiteId, mapId.Value);
+        var side = Enum.Parse<Side>(request.Side!);
+        List<int> categoryIds = request.CategoryIds?.Distinct().ToList()
+            ?? await _dbService.GetStratCategoryIds(id);
+        List<int> operatorIds = request.OperatorIds?.Distinct().ToList()
+            ?? await _dbService.GetStratOperatorIds(id);
+        await ValidateRelationSides(side, categoryIds, operatorIds);
 
         existing.Name = request.Name;
         existing.VideoUrl = request.VideoUrl;
         existing.MapId = mapId.Value;
         existing.Description = request.Description;
         existing.BombsiteId = request.BombsiteId;
+        existing.Side = side;
 
-        return await _dbService.UpdateStrat(existing);
+        return await _dbService.UpdateStrat(
+            existing,
+            request.CategoryIds is null ? null : categoryIds,
+            request.OperatorIds is null ? null : operatorIds);
     }
 
     /// <summary>
@@ -201,7 +220,44 @@ public class StratService
         if (request.Description != null)
             existing.Description = request.Description;
 
-        return await _dbService.UpdateStrat(existing);
+        if (request.Side is not null)
+            existing.Side = Enum.Parse<Side>(request.Side);
+
+        List<int> categoryIds = request.CategoryIds?.Distinct().ToList()
+            ?? await _dbService.GetStratCategoryIds(id);
+        List<int> operatorIds = request.OperatorIds?.Distinct().ToList()
+            ?? await _dbService.GetStratOperatorIds(id);
+        await ValidateRelationSides(existing.Side, categoryIds, operatorIds);
+
+        return await _dbService.UpdateStrat(
+            existing,
+            request.CategoryIds is null ? null : categoryIds,
+            request.OperatorIds is null ? null : operatorIds);
+    }
+
+    private async Task ValidateRelationSides(
+        Side? side,
+        IReadOnlyCollection<int> categoryIds,
+        IReadOnlyCollection<int> operatorIds)
+    {
+        if (side is null)
+        {
+            if (categoryIds.Count > 0 || operatorIds.Count > 0)
+                throw new ValidationException("A strategy with category or operator relations must have an explicit side");
+            return;
+        }
+
+        List<Category> categories = await _dbService.GetCategoriesByIds(categoryIds.ToList());
+        if (categories.Count != categoryIds.Count)
+            throw new ArgumentException("One or more selected categories do not exist");
+        if (categories.Any(category => category.Side != side.Value))
+            throw new ValidationException($"All selected categories must belong to {side.Value}");
+
+        List<Operator> operators = await _dbService.GetOperatorsByIds(operatorIds.ToList());
+        if (operators.Count != operatorIds.Count)
+            throw new ArgumentException("One or more selected operators do not exist");
+        if (operators.Any(op => op.Side != side.Value))
+            throw new ValidationException($"All selected operators must belong to {side.Value}");
     }
 
     /// <summary>
@@ -212,15 +268,16 @@ public class StratService
     /// <exception cref="ArgumentException">Thrown when either the strategy ID or the category ID is invalid.</exception>
     public async Task AssignStratToCategory(int stratId, int categoryId)
     {
-        if (await _dbService.GetStratById(stratId) == null)
-        {
+        Strat? strat = await _dbService.GetStratById(stratId);
+        if (strat == null)
             throw new ArgumentException($"No strat by id {stratId}");
-        }
 
-        if (await _dbService.GetCategoryById(categoryId) == null)
-        {
+        Category? category = await _dbService.GetCategoryById(categoryId);
+        if (category == null)
             throw new ArgumentException($"No category by id {categoryId}");
-        }
+
+        if (strat.Side is null || category.Side != strat.Side.Value)
+            throw new ValidationException($"Category {categoryId} does not match the strategy side");
 
         await _dbService.AssignStratToCategory(stratId, categoryId);
     }

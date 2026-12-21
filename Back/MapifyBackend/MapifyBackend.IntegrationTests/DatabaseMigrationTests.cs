@@ -20,12 +20,12 @@ public class DatabaseMigrationTests : IDisposable
     {
         DatabaseInitializer.EnsureDatabaseCreated(ConnectionString, includeDemo: false);
 
-        Assert.Equal([1], await AppliedVersions());
+        Assert.Equal([1, 2], await AppliedVersions());
         Assert.Equal(
-            ["id", "name", "video_url", "map_id", "description", "bombsite_id"],
+            ["id", "name", "video_url", "map_id", "description", "bombsite_id", "side"],
             await Columns("strats"));
         Assert.Equal(
-            ["id", "name", "video_url", "map_id", "description", "bombsite_id", "submitted_at"],
+            ["id", "name", "video_url", "map_id", "description", "bombsite_id", "side", "submitted_at"],
             await Columns("pending_strat_submissions"));
     }
 
@@ -35,7 +35,7 @@ public class DatabaseMigrationTests : IDisposable
         CreateLegacyDatabase(removeBombsiteColumns: false);
         DatabaseInitializer.EnsureDatabaseCreated(ConnectionString, includeDemo: false);
 
-        Assert.Equal([1], await AppliedVersions());
+        Assert.Equal([1, 2], await AppliedVersions());
         Assert.Equal(1, await Scalar<int>(
             "SELECT COUNT(*) FROM pragma_table_info('strats') WHERE name = 'bombsite_id'"));
         Assert.Equal(1, await Scalar<int>(
@@ -48,7 +48,7 @@ public class DatabaseMigrationTests : IDisposable
         CreateLegacyDatabase(removeBombsiteColumns: true);
         DatabaseInitializer.EnsureDatabaseCreated(ConnectionString, includeDemo: false);
 
-        Assert.Equal([1], await AppliedVersions());
+        Assert.Equal([1, 2], await AppliedVersions());
         Assert.Contains("bombsite_id", await Columns("strats"));
         Assert.Contains("bombsite_id", await Columns("pending_strat_submissions"));
     }
@@ -62,7 +62,7 @@ public class DatabaseMigrationTests : IDisposable
 
         DatabaseInitializer.EnsureDatabaseCreated(ConnectionString, includeDemo: false);
 
-        Assert.Equal([1], await AppliedVersions());
+        Assert.Equal([1, 2], await AppliedVersions());
         Assert.Equal(firstAppliedAt, await Scalar<DateTime>(
             "SELECT applied_at FROM schema_migrations WHERE version = 1"));
     }
@@ -87,6 +87,39 @@ public class DatabaseMigrationTests : IDisposable
             "SELECT name FROM strats WHERE id = 42"));
         Assert.Equal("Keep me", await Scalar<string>(
             "SELECT description FROM strats WHERE id = 42"));
+    }
+
+    [Fact]
+    public async Task SideMigration_BackfillsConsistentRelationsAndLeavesUnknownSidesNull()
+    {
+        CreateLegacyDatabase(removeBombsiteColumns: false);
+        await using (var db = OpenConnection())
+        {
+            await db.ExecuteAsync("ALTER TABLE strats DROP COLUMN side");
+            await db.ExecuteAsync(
+                """
+                CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL);
+                INSERT INTO schema_migrations (version, name, applied_at) VALUES (1, 'add_bombsite_columns', CURRENT_TIMESTAMP);
+                """);
+            await db.ExecuteAsync("INSERT INTO maps (id, name) VALUES (1, 'Oregon')");
+            await db.ExecuteAsync(
+                """
+                INSERT INTO operators (id, name, side) VALUES (1, 'Ash', 'Attack'), (5, 'Doc', 'Defense');
+                INSERT INTO categories (id, name, side) VALUES (1, 'Rush', 'Attack'), (5, 'Hold', 'Defense');
+                INSERT INTO strats (id, name, video_url, map_id) VALUES
+                    (1, 'Consistent', 'https://example.com/1', 1),
+                    (2, 'Unknown', 'https://example.com/2', 1),
+                    (3, 'Mixed', 'https://example.com/3', 1);
+                INSERT INTO strat_categories (strat_id, category_id) VALUES (1, 1), (3, 1), (3, 5);
+                INSERT INTO strat_operators (strat_id, operator_id) VALUES (1, 1);
+                """);
+        }
+
+        DatabaseInitializer.EnsureDatabaseCreated(ConnectionString, includeDemo: false);
+
+        Assert.Equal("Attack", await Scalar<string>("SELECT side FROM strats WHERE id = 1"));
+        Assert.Null(await Scalar<string?>("SELECT side FROM strats WHERE id = 2"));
+        Assert.Null(await Scalar<string?>("SELECT side FROM strats WHERE id = 3"));
     }
 
     [Fact]

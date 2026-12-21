@@ -1,4 +1,5 @@
 using MapifyBackend.database_files;
+using MapifyBackend.Utility.Enums;
 
 namespace MapifyBackend.Utility.DTOs;
 
@@ -13,6 +14,7 @@ public class StratDetail
     public string? Description { get; set; }
     public Map Map { get; set; } = null!;
     public Bombsite? Bombsite { get; set; }
+    public Side? Side { get; set; }
     public List<Category> Categories { get; set; } = [];
     public List<Operator> Operators { get; set; } = [];
 }

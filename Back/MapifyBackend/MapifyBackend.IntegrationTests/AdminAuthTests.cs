@@ -73,7 +73,8 @@ public class AdminAuthTests : ControllerTestsBase
         {
             Name = "Keyless submission",
             VideoUrl = "https://example.com/video",
-            MapId = 1
+            MapId = 1,
+            Side = "Attack"
         };
 
         var response = await keyless.PostAsJsonAsync("/api/submissions/strats", request);

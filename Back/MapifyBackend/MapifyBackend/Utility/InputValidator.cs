@@ -37,6 +37,9 @@ public static class InputValidator
         ValidateAbsoluteVideoUrl(request.VideoUrl);
         ValidateString(request.MapName, "MapName", 100);
         ValidateBombsiteId(request.BombsiteId);
+        ValidateSide(request.Side);
+        ValidateRelationIds(request.CategoryIds, "CategoryIds");
+        ValidateRelationIds(request.OperatorIds, "OperatorIds");
     }
 
     public static void ValidateStratUpdateRequest(StratUpdateRequest request)
@@ -46,6 +49,9 @@ public static class InputValidator
         ValidateAbsoluteVideoUrl(request.VideoUrl);
         ValidateString(request.MapName, "MapName", 100);
         ValidateBombsiteId(request.BombsiteId);
+        ValidateSide(request.Side);
+        ValidateRelationIds(request.CategoryIds, "CategoryIds");
+        ValidateRelationIds(request.OperatorIds, "OperatorIds");
 
         if (request.Description is { Length: > 1000 })
             throw new ValidationException("Description must be less than 1000 characters");
@@ -58,6 +64,9 @@ public static class InputValidator
         if (request.VideoUrl is not null) ValidateAbsoluteVideoUrl(request.VideoUrl);
         ValidateOptionalString(request.MapName, "MapName", 100);
         ValidateBombsiteId(request.BombsiteId);
+        if (request.Side is not null) ValidateSide(request.Side);
+        ValidateRelationIds(request.CategoryIds, "CategoryIds");
+        ValidateRelationIds(request.OperatorIds, "OperatorIds");
 
         if (request.Description is { Length: > 1000 })
             throw new ValidationException("Description must be less than 1000 characters");
@@ -89,6 +98,18 @@ public static class InputValidator
             throw new ValidationException("BombsiteId must be a positive ID");
     }
 
+    private static void ValidateSide(string? side)
+    {
+        if (side is not "Attack" and not "Defense")
+            throw new ValidationException("Side is required and must be either 'Attack' or 'Defense'");
+    }
+
+    private static void ValidateRelationIds(IEnumerable<int>? ids, string fieldName)
+    {
+        if (ids?.Any(id => id <= 0) == true)
+            throw new ValidationException($"{fieldName} must contain only positive IDs");
+    }
+
     public static void ValidateCategoryRequest(CategoryRequest request)
     {
         ValidateReferenceRequest(request.Name, request.Side);
@@ -116,6 +137,7 @@ public static class InputValidator
         ValidateString(request.Name, "Name", 100);
         ValidateString(request.VideoUrl, "VideoUrl", 500);
         ValidateAbsoluteVideoUrl(request.VideoUrl);
+        ValidateSide(request.Side);
 
         if (request.MapId <= 0)
             throw new ValidationException("MapId must be a positive ID");

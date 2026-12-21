@@ -14,6 +14,9 @@ public class StratUpdateRequest
     public string VideoUrl { get; set; } = null!;
     public string? Description { get; set; }
     public int? BombsiteId { get; set; }
+    public string? Side { get; set; }
+    public List<int>? CategoryIds { get; set; }
+    public List<int>? OperatorIds { get; set; }
 
     public string MapName
     {

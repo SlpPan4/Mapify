@@ -1,3 +1,5 @@
+using MapifyBackend.Utility.Enums;
+
 namespace MapifyBackend.database_files;
 
 public class Strat
@@ -8,6 +10,9 @@ public class Strat
     public int MapId { get; set; } //ID of the map
     public string? Description { get; set; }
     public int? BombsiteId { get; set; } //ID of the bombsite, if the strat targets one
+
+    /// <summary>The stored game side, or null for an unresolved legacy record.</summary>
+    public Side? Side { get; set; }
 
     public Strat(string stratName, string videoUrl, int mapId)
     {

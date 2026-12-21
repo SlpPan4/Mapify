@@ -87,15 +87,14 @@ public class OperatorService
     /// </returns>
     public async Task<bool> AssignOperatorToStrat(int stratId, int operatorId)
     {
-        // 1. base check for existence of the operator
-        if (await _db.GetOperatorById(operatorId) == null)
+        Operator? op = await _db.GetOperatorById(operatorId);
+        Strat? strat = await _db.GetStratById(stratId);
+        if (op == null || strat == null || strat.Side is null || op.Side != strat.Side.Value)
             return false;
 
-        // 2. protection from duplicates
         if (await _db.IsOperatorAssignedToStrat(stratId, operatorId))
             return false;
 
-        // 3. insertion attempt
         return await _db.AssignOperatorToStrat(stratId, operatorId);
     }
 

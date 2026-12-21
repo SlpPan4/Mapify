@@ -21,13 +21,15 @@ public class VideoUrlValidationTests : ControllerTestsBase
         {
             Name = "Invalid create URL",
             VideoUrl = videoUrl,
-            MapName = "Oregon"
+            MapName = "Oregon",
+            Side = "Attack"
         });
         var updateResponse = await Client.PutAsJsonAsync("/api/strats/1", new StratUpdateRequest
         {
             Name = "Invalid update URL",
             VideoUrl = videoUrl,
-            MapName = "Coastline"
+            MapName = "Coastline",
+            Side = "Attack"
         });
         var patchResponse = await Client.PatchAsJsonAsync("/api/strats/1", new StratPatchRequest
         {
@@ -37,7 +39,8 @@ public class VideoUrlValidationTests : ControllerTestsBase
         {
             Name = "Invalid submission URL",
             VideoUrl = videoUrl,
-            MapId = 1
+            MapId = 1,
+            Side = "Attack"
         });
 
         await AssertVideoUrlBadRequest(createResponse);
@@ -65,13 +68,15 @@ public class VideoUrlValidationTests : ControllerTestsBase
         {
             Name = $"Valid create URL {Guid.NewGuid()}",
             VideoUrl = videoUrl,
-            MapName = "Oregon"
+            MapName = "Oregon",
+            Side = "Attack"
         });
         var updateResponse = await Client.PutAsJsonAsync("/api/strats/1", new StratUpdateRequest
         {
             Name = "Valid update URL",
             VideoUrl = videoUrl,
-            MapName = "Coastline"
+            MapName = "Coastline",
+            Side = "Attack"
         });
         var patchResponse = await Client.PatchAsJsonAsync("/api/strats/1", new StratPatchRequest
         {
@@ -81,7 +86,8 @@ public class VideoUrlValidationTests : ControllerTestsBase
         {
             Name = $"Valid submission URL {Guid.NewGuid()}",
             VideoUrl = videoUrl,
-            MapId = 1
+            MapId = 1,
+            Side = "Attack"
         });
 
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);

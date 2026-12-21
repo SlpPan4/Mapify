@@ -84,7 +84,8 @@ public class StratsControllerTests : ControllerTestsBase
         {
             Name = "Test Strat",
             VideoUrl = "https://example.com",
-            MapName = "Oregon"
+            MapName = "Oregon",
+            Side = "Attack"
         };
 
         var response = await Client.PostAsJsonAsync("/api/strats", request);
@@ -102,7 +103,8 @@ public class StratsControllerTests : ControllerTestsBase
         {
             Name = "",
             VideoUrl = "",
-            MapName = "Oregon"
+            MapName = "Oregon",
+            Side = "Attack"
         };
 
         var response = await Client.PostAsJsonAsync("/api/strats", request);
@@ -245,7 +247,8 @@ public class StratsControllerTests : ControllerTestsBase
         {
             Name = "Updated Strat",
             VideoUrl = "https://updated.example.com",
-            MapName = "Bank"
+            MapName = "Bank",
+            Side = "Attack"
         };
 
         var response = await Client.PutAsJsonAsync("/api/strats/1", request);
@@ -263,7 +266,8 @@ public class StratsControllerTests : ControllerTestsBase
         {
             Name = "Updated Strat",
             VideoUrl = "https://updated.example.com",
-            MapName = "Bank"
+            MapName = "Bank",
+            Side = "Attack"
         };
 
         var response = await Client.PutAsJsonAsync("/api/strats/9999", request);
@@ -331,7 +335,8 @@ public class StratsControllerTests : ControllerTestsBase
         {
             Name = "Lowercase Map Test",
             VideoUrl = "https://example.com",
-            MapName = "oregon"
+            MapName = "oregon",
+            Side = "Attack"
         };
 
         var response = await Client.PostAsJsonAsync("/api/strats", request);
@@ -386,6 +391,7 @@ public class StratsControllerTests : ControllerTestsBase
             Name = "Description Test Strat",
             VideoUrl = "https://example.com/description",
             MapName = "Oregon",
+            Side = "Attack",
             Description = "This description should be persisted"
         };
 
@@ -415,6 +421,7 @@ public class StratsControllerTests : ControllerTestsBase
             Name = "Bombsite Test Strat",
             VideoUrl = "https://example.com/bombsite",
             MapName = "Oregon",
+            Side = "Attack",
             BombsiteId = 1
         };
 
@@ -442,6 +449,7 @@ public class StratsControllerTests : ControllerTestsBase
             Name = "Wrong Map Bombsite",
             VideoUrl = "https://example.com/bombsite",
             MapName = "Oregon",
+            Side = "Attack",
             BombsiteId = 6
         };
 
@@ -458,6 +466,7 @@ public class StratsControllerTests : ControllerTestsBase
             Name = "Missing Bombsite",
             VideoUrl = "https://example.com/bombsite",
             MapName = "Oregon",
+            Side = "Attack",
             BombsiteId = 999999
         };
 
@@ -475,6 +484,7 @@ public class StratsControllerTests : ControllerTestsBase
             Name = "Updated Strat",
             VideoUrl = "https://updated.example.com",
             MapName = "Coastline",
+            Side = "Attack",
             BombsiteId = 31
         };
 
@@ -513,7 +523,8 @@ public class StratsControllerTests : ControllerTestsBase
 
         var response = await Client.PatchAsJsonAsync("/api/strats/1", new StratPatchRequest
         {
-            MapName = "Oregon"
+            MapName = "Oregon",
+            Side = "Attack"
         });
 
         response.EnsureSuccessStatusCode();
@@ -529,7 +540,8 @@ public class StratsControllerTests : ControllerTestsBase
 
         var response = await Client.PatchAsJsonAsync("/api/strats/1", new StratPatchRequest
         {
-            MapName = "Coastline"
+            MapName = "Coastline",
+            Side = "Attack"
         });
 
         response.EnsureSuccessStatusCode();
@@ -546,6 +558,7 @@ public class StratsControllerTests : ControllerTestsBase
         var response = await Client.PatchAsJsonAsync("/api/strats/1", new StratPatchRequest
         {
             MapName = "Oregon",
+            Side = "Attack",
             BombsiteId = 1
         });
 
@@ -563,6 +576,7 @@ public class StratsControllerTests : ControllerTestsBase
         var response = await Client.PatchAsJsonAsync("/api/strats/1", new StratPatchRequest
         {
             MapName = "Oregon",
+            Side = "Attack",
             BombsiteId = 31
         });
 
@@ -589,6 +603,7 @@ public class StratsControllerTests : ControllerTestsBase
             Name = "Summary Bombsite Strat",
             VideoUrl = "https://example.com/summary",
             MapName = "Oregon",
+            Side = "Attack",
             BombsiteId = 1
         };
 

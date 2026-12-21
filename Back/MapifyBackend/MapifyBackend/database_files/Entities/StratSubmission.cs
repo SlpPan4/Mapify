@@ -1,3 +1,5 @@
+using MapifyBackend.Utility.Enums;
+
 namespace MapifyBackend.database_files;
 
 public class StratSubmission
@@ -8,6 +10,7 @@ public class StratSubmission
     public int MapId { get; set; }
     public string? Description { get; set; }
     public int? BombsiteId { get; set; }
+    public Side? Side { get; set; }
     public DateTime SubmittedAt { get; set; }
     public List<int> CategoryIds { get; set; } = [];
     public List<int> OperatorIds { get; set; } = [];
@@ -20,6 +23,7 @@ public class StratSubmission
         string name,
         string videoUrl,
         int mapId,
+        Side side,
         string? description,
         List<int> categoryIds,
         List<int> operatorIds,
@@ -28,6 +32,7 @@ public class StratSubmission
         Name = name;
         VideoUrl = videoUrl;
         MapId = mapId;
+        Side = side;
         Description = description;
         CategoryIds = categoryIds;
         OperatorIds = operatorIds;
