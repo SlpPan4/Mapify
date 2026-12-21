@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using Dapper;
+using MapifyBackend.database_files.Migrations;
 
 namespace MapifyBackend.database_files;
 
@@ -21,13 +22,12 @@ public class DatabaseInitializer
 
             using var transaction = connection.BeginTransaction();
             ExecuteScript(connection, transaction, "mainschema.sql");
+            DatabaseMigrator.ApplyPending(connection, transaction);
             Console.WriteLine("Database schema ensured.");
 
             ExecuteScript(connection, transaction, "reference_data.sql");
             SeedBombsites(connection, transaction);
             Console.WriteLine("Reference data seed completed.");
-
-            ApplyColumnMigrations(connection, transaction);
 
             if (includeDemo)
             {
@@ -62,33 +62,6 @@ public class DatabaseInitializer
         command.ExecuteNonQuery();
     }
 
-    // CREATE TABLE IF NOT EXISTS cannot add columns to tables that already exist,
-    // so existing databases get the new nullable columns via ALTER TABLE.
-    private static void ApplyColumnMigrations(SqliteConnection connection, SqliteTransaction transaction)
-    {
-        EnsureColumn(connection, transaction, "strats", "bombsite_id",
-            "bombsite_id INT REFERENCES bombsites(id)");
-        EnsureColumn(connection, transaction, "pending_strat_submissions", "bombsite_id",
-            "bombsite_id INT REFERENCES bombsites(id)");
-    }
-
-    private static void EnsureColumn(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
-        string table,
-        string column,
-        string columnDefinition)
-    {
-        var columns = connection
-            .Query<string>($"SELECT name FROM pragma_table_info('{table}')", transaction: transaction)
-            .ToList();
-
-        if (!columns.Contains(column))
-        {
-            connection.Execute($"ALTER TABLE {table} ADD COLUMN {columnDefinition}", transaction: transaction);
-            Console.WriteLine($"Migration applied: added {table}.{column}.");
-        }
-    }
 
     // Every map gets the default bombsites; INSERT OR IGNORE keeps this idempotent.
     private static void SeedBombsites(SqliteConnection connection, SqliteTransaction transaction)
