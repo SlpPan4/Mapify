@@ -39,8 +39,8 @@ services:
 
   admin-panel:
     build:
-      context: ./Front/Admin-panel
-      dockerfile: DOCKERFILE
+      context: ./Front
+      dockerfile: Admin-panel/DOCKERFILE
     ports:
       - "5173:5173"
     environment:
@@ -78,8 +78,8 @@ services:
 
   pwa:
     build:
-      context: ./Front/Mapify-pwa
-      dockerfile:  DOCKERFILE
+      context: ./Front
+      dockerfile: Mapify-pwa/DOCKERFILE
     environment:
       # The preview server proxies /api to the backend over the compose network.
       - VITE_API_PROXY_TARGET=http://backend:5000

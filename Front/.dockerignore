@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/playwright-report
+**/test-results
+**/.env
+**/.env.*
+**/*.log
+**/.cache
+**/.eslintcache
+Discord/node_modules
+Telegram/__pycache__
