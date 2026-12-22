@@ -182,6 +182,34 @@ for (const viewport of [{ width: 1100, height: 900 }, { width: 390, height: 844 
   })
 }
 
+test('mouse-wheel zoom keeps an arbitrary source pixel under the pointer', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 900 })
+  await openCoastlineConstructor(page)
+  const canvas = page.locator('.shared-sketch')
+  const image = canvas.locator('.shared-sketch-layout')
+  const viewport = page.locator('.shared-sketch-viewport')
+  const initialRect = await image.boundingBox()
+  const pointerX = initialRect!.x + initialRect!.width * 0.72
+  const pointerY = initialRect!.y + initialRect!.height * 0.38
+  const sourceX = (pointerX - initialRect!.x) * 1280 / initialRect!.width
+  const sourceY = (pointerY - initialRect!.y) * 840 / initialRect!.height
+
+  await page.mouse.move(pointerX, pointerY)
+  await page.mouse.wheel(0, -240)
+  await expect(canvas).toHaveAttribute('data-zoom', '1.25')
+  await expect.poll(() => viewport.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)
+
+  const zoomedRect = await image.boundingBox()
+  const projectedX = zoomedRect!.x + sourceX * zoomedRect!.width / 1280
+  const projectedY = zoomedRect!.y + sourceY * zoomedRect!.height / 840
+  expect(Math.abs(projectedX - pointerX)).toBeLessThanOrEqual(2)
+  expect(Math.abs(projectedY - pointerY)).toBeLessThanOrEqual(2)
+
+  await page.mouse.wheel(0, 240)
+  await expect(canvas).toHaveAttribute('data-zoom', '1')
+  await expect.poll(() => viewport.evaluate((element) => element.scrollLeft)).toBe(0)
+})
+
 test('legacy percentage drafts are discarded without crashing', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('mapify.draft', JSON.stringify({

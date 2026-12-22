@@ -47,13 +47,16 @@ const emit = defineEmits<{
 }>()
 
 const stage = ref<HTMLElement | null>(null)
+const viewport = ref<HTMLElement | null>(null)
 const layoutImage = ref<HTMLImageElement | null>(null)
 const renderedSize = ref({ width: props.sketch.canvas.width, height: props.sketch.canvas.height })
+const unzoomedHeight = ref(props.sketch.canvas.height)
 const zoom = ref(1)
 const layoutFailed = ref(false)
 const failedAssets = ref(new Set<number>())
 let resizeObserver: ResizeObserver | null = null
 let dragging: { id: string; pointerId: number } | null = null
+let zoomFocus: Pick<PointerEvent, 'clientX' | 'clientY'> | null = null
 
 const canvas = computed(() => props.sketch.canvas)
 const layoutUrl = computed(() => resolveAssetUrl(props.layout?.contentUrl, props.assetOrigin))
@@ -61,6 +64,9 @@ const canPlace = computed(() => props.interactive && Boolean(layoutUrl.value) &&
 const stageStyle = computed(() => ({
   aspectRatio: `${canvas.value.width} / ${canvas.value.height}`,
   width: `${zoom.value * 100}%`,
+}))
+const viewportStyle = computed(() => ({
+  maxHeight: zoom.value > 1 ? `${unzoomedHeight.value}px` : undefined,
 }))
 const screenRatio = computed(() => renderedSize.value.width / canvas.value.width)
 
@@ -85,6 +91,7 @@ function updateRenderedSize() {
   const rect = (layoutImage.value ?? stage.value)?.getBoundingClientRect()
   if (rect && rect.width > 0 && rect.height > 0) {
     renderedSize.value = { width: rect.width, height: rect.height }
+    unzoomedHeight.value = rect.height / zoom.value
   }
 }
 
@@ -144,8 +151,62 @@ function onAssetError(assetId: number | null | undefined) {
   failedAssets.value = next
 }
 
+function rememberZoomFocus(event: PointerEvent) {
+  if (!props.zoomable) return
+  zoomFocus = { clientX: event.clientX, clientY: event.clientY }
+}
+
+async function setZoom(nextZoom: number, focus?: Pick<PointerEvent, 'clientX' | 'clientY'>) {
+  const next = Math.min(4, Math.max(1, Number(nextZoom.toFixed(2))))
+  if (next === zoom.value) return
+
+  const viewportElement = viewport.value
+  const imageElement = layoutImage.value ?? stage.value
+  let anchor: { x: number; y: number; offsetX: number; offsetY: number } | null = null
+  if (viewportElement && imageElement) {
+    const rect = viewportElement.getBoundingClientRect()
+    const hasVisibleFocus = zoomFocus &&
+      zoomFocus.clientX >= rect.left && zoomFocus.clientX <= rect.right &&
+      zoomFocus.clientY >= rect.top && zoomFocus.clientY <= rect.bottom
+    const focal = focus ?? (hasVisibleFocus && zoomFocus ? zoomFocus : {
+      clientX: rect.left + rect.width / 2,
+      clientY: rect.top + rect.height / 2,
+    })
+    const point = pointerToCanvas(focal, imageElement, canvas.value)
+    anchor = {
+      x: point.x / canvas.value.width,
+      y: point.y / canvas.value.height,
+      offsetX: focal.clientX - rect.left,
+      offsetY: focal.clientY - rect.top,
+    }
+  }
+
+  zoom.value = next
+  await nextTick()
+  updateRenderedSize()
+  if (!anchor || !viewportElement || !(layoutImage.value ?? stage.value)) return
+
+  // Keep the selected source pixel under the same viewport point after resizing.
+  const updatedImage = layoutImage.value ?? stage.value!
+  const imageRect = updatedImage.getBoundingClientRect()
+  const viewportRect = viewportElement.getBoundingClientRect()
+  const contentX = imageRect.left - viewportRect.left + viewportElement.scrollLeft
+  const contentY = imageRect.top - viewportRect.top + viewportElement.scrollTop
+  viewportElement.scrollLeft = contentX + anchor.x * imageRect.width - anchor.offsetX
+  viewportElement.scrollTop = contentY + anchor.y * imageRect.height - anchor.offsetY
+}
+
 function changeZoom(delta: number) {
-  zoom.value = Math.min(4, Math.max(1, Number((zoom.value + delta).toFixed(2))))
+  void setZoom(zoom.value + delta)
+}
+
+function onWheel(event: WheelEvent) {
+  if (!props.zoomable || event.deltaY === 0) return
+  const delta = event.deltaY < 0 ? 0.25 : -0.25
+  if ((delta > 0 && zoom.value >= 4) || (delta < 0 && zoom.value <= 1)) return
+  event.preventDefault()
+  zoomFocus = { clientX: event.clientX, clientY: event.clientY }
+  void setZoom(zoom.value + delta, event)
 }
 
 function pointFromEvent(event: PointerEvent) {
@@ -154,6 +215,7 @@ function pointFromEvent(event: PointerEvent) {
 }
 
 function onStagePointerDown(event: PointerEvent) {
+  rememberZoomFocus(event)
   if (
     !canPlace.value ||
     event.button !== 0 ||
@@ -171,6 +233,7 @@ function onElementClick(element: SketchElement) {
 
 function startMove(event: PointerEvent, element: SketchElement) {
   if (!props.editable || event.button !== 0) return
+  rememberZoomFocus(event)
   event.preventDefault()
   event.stopPropagation()
   emit('element-click', element.id)
@@ -192,7 +255,7 @@ function stopMove(event: PointerEvent) {
 <template>
   <div class="shared-sketch-shell">
     <div v-if="zoomable" class="shared-sketch-toolbar" aria-label="Map zoom controls">
-      <span>Map zoom</span>
+      <span title="Mouse-wheel zoom follows the pointer">Map zoom</span>
       <div class="shared-sketch-zoom-controls">
         <button
           type="button"
@@ -220,14 +283,14 @@ function stopMove(event: PointerEvent) {
           class="shared-sketch-zoom-button shared-sketch-zoom-reset"
           aria-label="Reset map zoom"
           :disabled="zoom === 1"
-          @click="zoom = 1"
+          @click="setZoom(1)"
         >
           Reset
         </button>
       </div>
     </div>
 
-    <div class="shared-sketch-viewport">
+    <div ref="viewport" class="shared-sketch-viewport" :style="viewportStyle">
       <div
         ref="stage"
         class="shared-sketch"
@@ -237,6 +300,8 @@ function stopMove(event: PointerEvent) {
         :data-canvas-height="canvas.height"
         :data-zoom="zoom"
         @pointerdown="onStagePointerDown"
+        @pointermove="rememberZoomFocus"
+        @wheel="onWheel"
       >
         <img
           v-if="layoutUrl && !layoutFailed"

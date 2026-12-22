@@ -179,7 +179,7 @@ function deleteSelected() {
         Sketch on <strong>{{ selectedMap?.name }}</strong> —
         <strong>{{ selectedMap?.bombsites.find((s) => s.id === draft.bombsiteId)?.name }}</strong>.
         Choose the strategy side, then select a tool and tap the layout. Select a placed item to drag,
-        resize, or delete it.
+        resize, or delete it. Mouse-wheel zoom follows the pointer; zoom buttons use the last map point.
       </p>
 
       <div class="filter-group" style="max-width: 260px; margin-bottom: 12px">

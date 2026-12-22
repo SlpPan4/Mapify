@@ -129,7 +129,8 @@ function save() {
     <template v-if="working">
       <p class="text-xs text-[#9CA3AF]">
         Select an element to edit, resize, or delete it. Drag elements to move them in source-layout pixels.
-        Use the zoom controls to inspect details; the viewport scrolls when the map is enlarged.
+        Use the zoom controls to inspect details. Mouse-wheel zoom follows the pointer; buttons use the
+        last map point or the viewport center. Scroll the enlarged map to inspect other areas.
       </p>
 
       <div class="relative">
