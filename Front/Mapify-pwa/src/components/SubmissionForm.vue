@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import SketchCanvas from '@shared/SketchCanvas.vue'
+import { cloneSketchDocument } from '@shared/sketch.js'
 import OfflineNotice from '@/components/OfflineNotice.vue'
 import { submitCategory, submitStrat } from '@/api/client'
 import { useNotify } from '@/composables/useNotify'
@@ -31,6 +33,19 @@ const successMessage = ref('')
 
 const selectedMap = computed(() => reference.mapById(draft.mapId))
 const bombsites = computed(() => selectedMap.value?.bombsites ?? [])
+const selectedCategories = computed(() =>
+  reference.categories.filter((category) => draft.categoryIds.includes(category.id)),
+)
+const selectedOperators = computed(() =>
+  reference.operators.filter((operator) => draft.operatorIds.includes(operator.id)),
+)
+const previewLayout = computed(() => {
+  if (!draft.sketch) return null
+  const active = selectedMap.value?.activeLayout
+  return active?.id === draft.sketch.layoutId
+    ? active
+    : { id: draft.sketch.layoutId, ...draft.sketch.canvas }
+})
 
 // When a side is chosen the pickers are constrained to it; otherwise everything
 // is offered and side-consistency is validated before sending (Rules 10.2/14.3).
@@ -69,6 +84,7 @@ function validateStrat(): string | null {
   if (!draft.name.trim()) return 'A strategy name is required.'
   if (draft.mapId === null) return 'Please choose an official map.'
   if (!draft.videoUrl.trim()) return 'A video link is required.'
+  if (!draft.side) return 'Please choose the strategy side.'
   try {
     const url = new URL(draft.videoUrl.trim())
     if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error()
@@ -86,6 +102,9 @@ function validateStrat(): string | null {
   }
   if (sides.size > 1) {
     return 'Chosen categories and operators must all belong to the same side.'
+  }
+  if ([...sides].some((side) => side !== draft.side)) {
+    return `Chosen categories and operators must belong to ${draft.side}.`
   }
   return null
 }
@@ -106,8 +125,10 @@ async function sendStrat() {
       mapId: draft.mapId as number,
       bombsiteId: draft.bombsiteId,
       description: draft.description.trim(),
+      side: draft.side as Side,
       categoryIds: draft.categoryIds,
       operatorIds: draft.operatorIds,
+      sketch: cloneSketchDocument(draft.sketch),
     })
     draft.reset()
     successMessage.value =
@@ -231,9 +252,9 @@ async function sendCategory() {
         </div>
 
         <div class="form-field">
-          <label for="sub-side">Side (optional, narrows category/operator choices)</label>
-          <select id="sub-side" class="select" :value="draft.side ?? ''" @change="onSideChange">
-            <option value="">Any</option>
+          <label for="sub-side">Side *</label>
+          <select id="sub-side" class="select" required :value="draft.side ?? ''" @change="onSideChange">
+            <option value="">Choose a side</option>
             <option v-for="side in SIDES" :key="side" :value="side">{{ side }}</option>
           </select>
         </div>
@@ -269,6 +290,31 @@ async function sendCategory() {
             </button>
           </div>
         </div>
+
+        <section class="submission-preview" aria-labelledby="submission-preview-title">
+          <h3 id="submission-preview-title">Review before submission</h3>
+          <p class="muted">
+            {{ selectedMap?.name || 'No map selected' }}
+            <template v-if="draft.side"> · {{ draft.side }}</template>
+          </p>
+          <SketchCanvas
+            v-if="draft.sketch"
+            :sketch="draft.sketch"
+            :layout="previewLayout"
+            :operators="reference.operators"
+          />
+          <p v-else class="muted">No sketch will be submitted.</p>
+          <div class="preview-filters">
+            <div>
+              <strong>Filter categories</strong>
+              <p>{{ selectedCategories.map((category) => category.name).join(', ') || 'None' }}</p>
+            </div>
+            <div>
+              <strong>Filter operators</strong>
+              <p>{{ selectedOperators.map((operator) => operator.name).join(', ') || 'None' }}</p>
+            </div>
+          </div>
+        </section>
 
         <button
           type="submit"

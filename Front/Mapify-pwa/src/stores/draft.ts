@@ -1,28 +1,20 @@
 import { defineStore } from 'pinia'
+import {
+  cloneSketchDocument,
+  createNoteElement,
+  createOperatorElement,
+  createSketchDocument,
+  isSketchDocument,
+  type MapLayout,
+  type SketchDocument,
+  type SketchOperatorRole,
+} from '@shared/sketch.js'
 import { useReferenceStore } from '@/stores/reference'
-import { SIDES, type Side } from '@/types'
+import { SIDES, type Operator, type Side } from '@/types'
 
 const STORAGE_KEY = 'mapify.draft'
+const DRAFT_VERSION = 2
 
-export interface SketchOperator {
-  operatorId: number
-  x: number
-  y: number
-}
-
-export interface SketchNote {
-  text: string
-  x: number
-  y: number
-}
-
-export interface Sketch {
-  operators: SketchOperator[]
-  notes: SketchNote[]
-}
-
-// Defensive validators for restored localStorage data: any field with the
-// wrong shape falls back to its empty value instead of breaking the draft.
 function asId(value: unknown): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null
 }
@@ -40,44 +32,12 @@ function asIdList(value: unknown): number[] {
   return value.filter((v): v is number => typeof v === 'number' && Number.isInteger(v))
 }
 
-function asSketch(value: unknown): Sketch {
-  if (typeof value !== 'object' || value === null) return { operators: [], notes: [] }
-  const raw = value as Record<string, unknown>
-  const operators = Array.isArray(raw.operators)
-    ? raw.operators.filter(
-        (o): o is SketchOperator =>
-          typeof o === 'object' &&
-          o !== null &&
-          typeof (o as SketchOperator).operatorId === 'number' &&
-          typeof (o as SketchOperator).x === 'number' &&
-          typeof (o as SketchOperator).y === 'number',
-      )
-    : []
-  const notes = Array.isArray(raw.notes)
-    ? raw.notes.filter(
-        (n): n is SketchNote =>
-          typeof n === 'object' &&
-          n !== null &&
-          typeof (n as SketchNote).text === 'string' &&
-          typeof (n as SketchNote).x === 'number' &&
-          typeof (n as SketchNote).y === 'number',
-      )
-    : []
-  return { operators, notes }
-}
-
-/**
- * The in-progress strategy draft. It survives navigation between the
- * constructor and the submission form (the sketch is an optional part of
- * the same draft, so both flows share it), and it is persisted to
- * localStorage on every mutation so a page reload loses nothing.
- */
 export const useDraftStore = defineStore('draft', {
   state: () => ({
     mapId: null as number | null,
     bombsiteId: null as number | null,
     side: null as Side | null,
-    sketch: { operators: [], notes: [] } as Sketch,
+    sketch: null as SketchDocument | null,
     name: '',
     videoUrl: '',
     description: '',
@@ -91,6 +51,7 @@ export const useDraftStore = defineStore('draft', {
         localStorage.setItem(
           STORAGE_KEY,
           JSON.stringify({
+            version: DRAFT_VERSION,
             mapId: this.mapId,
             bombsiteId: this.bombsiteId,
             side: this.side,
@@ -103,7 +64,7 @@ export const useDraftStore = defineStore('draft', {
           }),
         )
       } catch {
-        // localStorage may be unavailable; persistence is best-effort.
+        // Persistence is best-effort when storage is unavailable.
       }
     },
     restore() {
@@ -116,21 +77,17 @@ export const useDraftStore = defineStore('draft', {
         this.mapId = asId(data.mapId)
         this.bombsiteId = asId(data.bombsiteId)
         this.side = asSide(data.side)
-        this.sketch = asSketch(data.sketch)
+        // Legacy percentage-based operator/note arrays are deliberately discarded.
+        this.sketch = isSketchDocument(data.sketch) ? cloneSketchDocument(data.sketch) : null
         this.name = asText(data.name)
         this.videoUrl = asText(data.videoUrl)
         this.description = asText(data.description)
         this.categoryIds = asIdList(data.categoryIds)
         this.operatorIds = asIdList(data.operatorIds)
       } catch {
-        // Corrupted draft data: ignore it and start fresh.
+        // Corrupted draft data is ignored without preventing the app from starting.
       }
     },
-    /**
-     * Drops restored ids that no longer exist in the reference data (and any
-     * cross-side leftovers). Call once the reference store has finished
-     * loading; safe to call at any other time (no-op until then).
-     */
     pruneInvalid() {
       const reference = useReferenceStore()
       if (!reference.loaded) return
@@ -138,10 +95,19 @@ export const useDraftStore = defineStore('draft', {
       if (this.mapId !== null && !map) {
         this.mapId = null
         this.bombsiteId = null
-        this.sketch = { operators: [], notes: [] }
+        this.sketch = null
       }
       if (this.bombsiteId !== null && !map?.bombsites.some((b) => b.id === this.bombsiteId)) {
         this.bombsiteId = null
+      }
+      if (
+        this.sketch &&
+        (!map?.activeLayout ||
+          map.activeLayout.id !== this.sketch.layoutId ||
+          map.activeLayout.width !== this.sketch.canvas.width ||
+          map.activeLayout.height !== this.sketch.canvas.height)
+      ) {
+        this.sketch = null
       }
       const sideOfOperator = (id: number) =>
         reference.operators.find((o) => o.id === id)?.side ?? null
@@ -151,16 +117,19 @@ export const useDraftStore = defineStore('draft', {
         side !== null && (this.side === null || side === this.side)
       this.operatorIds = this.operatorIds.filter((id) => matchesSide(sideOfOperator(id)))
       this.categoryIds = this.categoryIds.filter((id) => matchesSide(sideOfCategory(id)))
-      this.sketch.operators = this.sketch.operators.filter((item) =>
-        matchesSide(sideOfOperator(item.operatorId)),
-      )
+      if (this.sketch) {
+        const knownOperatorIds = new Set(reference.operators.map((operator) => operator.id))
+        this.sketch.elements = this.sketch.elements.filter(
+          (element) => element.type !== 'operator' || knownOperatorIds.has(element.operatorId),
+        )
+      }
       this.persist()
     },
     setMap(mapId: number | null) {
       if (this.mapId !== mapId) {
         this.mapId = mapId
         this.bombsiteId = null
-        this.sketch = { operators: [], notes: [] }
+        this.sketch = null
       }
       this.persist()
     },
@@ -172,41 +141,67 @@ export const useDraftStore = defineStore('draft', {
       if (this.side === side) return
       this.side = side
       if (side) {
-        // Switching sides removes everything that belongs to the other side.
         const reference = useReferenceStore()
         const sideOfOperator = (id: number) =>
           reference.operators.find((o) => o.id === id)?.side ?? null
         const sideOfCategory = (id: number) =>
           reference.categories.find((c) => c.id === id)?.side ?? null
-        this.sketch.operators = this.sketch.operators.filter(
-          (item) => sideOfOperator(item.operatorId) === side,
-        )
         this.operatorIds = this.operatorIds.filter((id) => sideOfOperator(id) === side)
         this.categoryIds = this.categoryIds.filter((id) => sideOfCategory(id) === side)
       }
       this.persist()
     },
-    placeOperator(operatorId: number, x: number, y: number) {
-      this.sketch.operators.push({ operatorId, x, y })
+    ensureSketch(layout: MapLayout): SketchDocument {
+      if (
+        !this.sketch ||
+        this.sketch.layoutId !== layout.id ||
+        this.sketch.canvas.width !== layout.width ||
+        this.sketch.canvas.height !== layout.height
+      ) {
+        this.sketch = createSketchDocument(layout)
+      }
+      return this.sketch
+    },
+    placeOperator(operator: Operator, x: number, y: number, role: SketchOperatorRole) {
+      if (!operator.iconAssetId) return false
+      const layout = useReferenceStore().mapById(this.mapId)?.activeLayout
+      if (!layout) return false
+      const sketch = this.ensureSketch(layout)
+      sketch.elements.push(
+        createOperatorElement(
+          {
+            operatorId: operator.id,
+            assetId: operator.iconAssetId,
+            role,
+            x,
+            y,
+            scale: 1,
+            rotation: 0,
+          },
+          sketch.canvas,
+        ),
+      )
       this.persist()
+      return true
     },
     placeNote(text: string, x: number, y: number) {
-      this.sketch.notes.push({ text, x, y })
+      const layout = useReferenceStore().mapById(this.mapId)?.activeLayout
+      if (!layout) return false
+      const sketch = this.ensureSketch(layout)
+      sketch.elements.push(createNoteElement({ text, x, y }, sketch.canvas))
       this.persist()
+      return true
     },
-    removeSketchOperator(index: number) {
-      this.sketch.operators.splice(index, 1)
-      this.persist()
-    },
-    removeSketchNote(index: number) {
-      this.sketch.notes.splice(index, 1)
+    removeSketchElement(id: string) {
+      if (!this.sketch) return
+      this.sketch.elements = this.sketch.elements.filter((element) => element.id !== id)
       this.persist()
     },
     reset() {
       this.mapId = null
       this.bombsiteId = null
       this.side = null
-      this.sketch = { operators: [], notes: [] }
+      this.sketch = null
       this.name = ''
       this.videoUrl = ''
       this.description = ''

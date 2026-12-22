@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useVibration } from '@/composables/useVibration'
-import { deriveSide, type StratDetail, type StratSummary } from '@/types'
+import { type StratDetail, type StratSummary } from '@/types'
 
 const props = defineProps<{
   strat: StratSummary | StratDetail
@@ -9,9 +9,7 @@ const props = defineProps<{
 
 const { pulse } = useVibration()
 
-const side = computed(() =>
-  'side' in props.strat ? props.strat.side : deriveSide(props.strat),
-)
+const side = computed(() => props.strat.side)
 
 function initials(name: string): string {
   return name

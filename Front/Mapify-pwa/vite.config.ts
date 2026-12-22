@@ -67,11 +67,16 @@ export default defineConfig({
     }),
   ],
   resolve: {
+    dedupe: ['vue'],
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@shared': fileURLToPath(new URL('../shared', import.meta.url)),
     },
   },
   server: {
+    fs: {
+      allow: [fileURLToPath(new URL('..', import.meta.url))],
+    },
     proxy: apiProxy,
   },
   // The Docker image serves the production build via `vite preview`.

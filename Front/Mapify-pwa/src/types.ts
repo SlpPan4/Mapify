@@ -1,3 +1,13 @@
+import type { MapLayout, SketchDocument } from '@shared/sketch.js'
+
+export type { MapLayout, SketchDocument } from '@shared/sketch.js'
+export type {
+  NoteSketchElement,
+  OperatorSketchElement,
+  SketchElement,
+  SketchOperatorRole,
+} from '@shared/sketch.js'
+
 export type Side = 'Attack' | 'Defense'
 
 export const SIDES: Side[] = ['Attack', 'Defense']
@@ -15,6 +25,7 @@ export interface Bombsite {
 
 export interface MapWithBombsites extends GameMap {
   bombsites: Bombsite[]
+  activeLayout: MapLayout | null
 }
 
 export interface ReferenceData {
@@ -33,6 +44,10 @@ export interface Operator {
   id: number
   name: string
   side: Side
+  iconAssetId: number | null
+  gadgetAssetId: number | null
+  iconUrl: string | null
+  gadgetIconUrl: string | null
 }
 
 export interface StratSummary {
@@ -42,7 +57,8 @@ export interface StratSummary {
   description: string
   map: GameMap
   bombsite: Bombsite | null
-  side: Side
+  side: Side | null
+  sketch?: SketchDocument | null
   categories: Category[]
   operators: Operator[]
 }
@@ -54,6 +70,8 @@ export interface StratDetail {
   description: string
   map: GameMap
   bombsite: Bombsite | null
+  side: Side | null
+  sketch: SketchDocument | null
   categories: Category[]
   operators: Operator[]
 }
@@ -71,16 +89,13 @@ export interface StratSubmissionPayload {
   mapId: number
   bombsiteId: number | null
   description: string
+  side: Side
   categoryIds: number[]
   operatorIds: number[]
+  sketch: SketchDocument | null
 }
 
 export interface CategorySubmissionPayload {
   name: string
   side: Side
-}
-
-/** Derives the side from related entities; the detail endpoint has no explicit side field. */
-export function deriveSide(strat: { categories: Category[]; operators: Operator[] }): Side | null {
-  return strat.categories[0]?.side ?? strat.operators[0]?.side ?? null
 }

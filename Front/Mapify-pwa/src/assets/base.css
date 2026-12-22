@@ -739,52 +739,62 @@ textarea.input:focus {
   border: 0;
 }
 
-/* Constructor sketch — the actual board */
+/* Constructor sketch */
 
-.sketch-canvas {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  background-color: var(--surface);
-  background-image:
-    linear-gradient(var(--border) 1px, transparent 1px),
-    linear-gradient(90deg, var(--border) 1px, transparent 1px);
-  background-size: 40px 40px;
-  cursor: crosshair;
-  touch-action: manipulation;
+.sketch-help {
+  font-size: 0.88rem;
+}
+
+.palette-operator {
+  width: 36px;
+  height: 36px;
+  padding: 2px;
   overflow: hidden;
 }
 
-.sketch-layout {
-  position: absolute;
-  inset: 0;
+.palette-operator.unavailable {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.palette-icon {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
-  pointer-events: none;
 }
 
-.sketch-item {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  cursor: pointer;
-  user-select: none;
+.sketch-public-card,
+.submission-preview {
+  margin-bottom: 16px;
 }
 
-.sketch-note {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-radius: 2px;
-  padding: 2px 8px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  max-width: 140px;
-  cursor: pointer;
-  user-select: none;
+.sketch-media-note {
+  margin: 10px 0 0;
+  font-size: 0.82rem;
+}
+
+.submission-preview {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+}
+
+.submission-preview h3 {
+  margin: 0;
+}
+
+.preview-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.preview-filters p {
+  margin: 4px 0 0;
+  color: var(--muted);
 }
 
 .palette {
