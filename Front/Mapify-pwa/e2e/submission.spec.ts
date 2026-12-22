@@ -19,6 +19,16 @@ async function fillValidStrategy(page: Page) {
   await page.locator('#sub-side').selectOption('Attack')
 }
 
+test('the submission page opens the constructor on mobile without horizontal overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openSubmit(page)
+  await page.getByRole('link', { name: 'Open strategy constructor' }).click()
+  await expect(page).toHaveURL(/\/constructor$/)
+  await expect(page.locator('h1.page-title')).toHaveText('Strategy constructor')
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+  expect(overflow).toBe(false)
+})
+
 test('a sketch-less submission sends explicit side and a null sketch', async ({ page, api }) => {
   await openSubmit(page)
   await fillValidStrategy(page)

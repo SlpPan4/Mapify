@@ -20,7 +20,7 @@ Initial data comes from `GET /api/reference` and `GET /api/strats/summary`. The 
 
 ## Constructor and public sketches
 
-The constructor supports an official map, bombsite, explicit strategy side, operator icons, notes, and removal of placed elements. Schema 1 stores a typed `sketch` with source-layout pixel coordinates and one discriminated `elements` array. Stable element IDs support editing and deletion. Visual operator roles are independent of the explicit side and filter `operatorIds`.
+Open the constructor from the **Open strategy constructor** button on the Submit page or the **Constructor** item in the compact navigation menu. It supports an official map, bombsite, explicit strategy side, operator icons, notes, and removal of placed elements. Schema 1 stores a typed `sketch` with source-layout pixel coordinates and one discriminated `elements` array. Stable element IDs support editing and deletion. Visual operator roles are independent of the explicit side and filter `operatorIds`.
 
 The pre-submission review displays the sketch, filter categories, and filter operators. Submission sends a JSON `sketch` object or `null`, displays server validation errors, and resets the local draft only after acceptance. Approved strategy details render the returned persisted sketch read-only, including roles, scale, rotation, and plain-text notes.
 

@@ -77,6 +77,9 @@ onBeforeUnmount(() => {
             <span>Menu</span>
           </button>
           <div v-if="menuOpen" id="nav-menu-panel" class="nav-menu-panel">
+            <router-link to="/constructor" class="nav-menu-link" @click="closeMenu">
+              Constructor
+            </router-link>
             <router-link to="/offline" class="nav-menu-link" @click="closeMenu">
               Offline
             </router-link>

@@ -1,6 +1,6 @@
 # Asset-driven strategy constructor
 
-The PWA constructor and the admin moderator use `Front/shared/SketchCanvas.vue` and the utilities in `Front/shared/sketch.js`. Both Vite roots alias `@shared` to this directory.
+The PWA constructor and the admin moderator use `Front/shared/SketchCanvas.vue` and the utilities in `Front/shared/sketch.js`. Both Vite roots alias `@shared` to this directory. Users can open the constructor through **Open strategy constructor** on the Submit page or **Constructor** in the compact navigation menu.
 
 ## Reference assets
 
