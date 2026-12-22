@@ -74,9 +74,12 @@ public class SketchService
         if (element.OperatorId <= 0 || await _db.GetOperatorById(element.OperatorId) is null)
             throw new ValidationException($"Sketch operator {element.OperatorId} does not exist");
 
-        database_files.MediaAsset? asset = await _db.GetMediaAssetById(element.AssetId);
-        if (asset is null || asset.Kind != database_files.MediaAssetKinds.OperatorIcon)
-            throw new ValidationException($"Sketch asset {element.AssetId} must be an operator icon");
+        if (element.AssetId is int assetId)
+        {
+            database_files.MediaAsset? asset = await _db.GetMediaAssetById(assetId);
+            if (asset is null || asset.Kind != database_files.MediaAssetKinds.OperatorIcon)
+                throw new ValidationException($"Sketch asset {assetId} must be an operator icon");
+        }
 
         if (!double.IsFinite(element.Scale)
             || element.Scale < SketchDocument.MinScale

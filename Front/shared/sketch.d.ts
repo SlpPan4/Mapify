@@ -26,7 +26,7 @@ export interface SketchElementBase {
 export interface OperatorSketchElement extends SketchElementBase {
   type: 'operator'
   operatorId: number
-  assetId: number
+  assetId?: number | null
   role?: SketchOperatorRole
   scale?: number
   rotation?: number
@@ -76,7 +76,7 @@ export function pointerToCanvas(
 export function createOperatorElement(
   value: {
     operatorId: number
-    assetId: number
+    assetId?: number | null
     role?: SketchOperatorRole
     x: number
     y: number
@@ -92,4 +92,4 @@ export function createNoteElement(
 export function isSketchDocument(value: unknown): value is SketchDocument
 export function cloneSketchDocument(sketch: SketchDocument | null): SketchDocument | null
 export function resolveAssetUrl(url: string | null | undefined, backendOrigin?: string): string | null
-export function assetContentUrl(assetId: number, backendOrigin?: string): string | null
+export function assetContentUrl(assetId: number | null | undefined, backendOrigin?: string): string | null

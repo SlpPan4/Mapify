@@ -126,10 +126,11 @@ function operatorUrl(element: OperatorSketchElement) {
 }
 
 function showOperatorImage(element: OperatorSketchElement) {
-  return Boolean(operatorUrl(element)) && !failedAssets.value.has(element.assetId)
+  return Boolean(operatorUrl(element)) && element.assetId != null && !failedAssets.value.has(element.assetId)
 }
 
-function onAssetError(assetId: number) {
+function onAssetError(assetId: number | null | undefined) {
+  if (assetId == null) return
   const next = new Set(failedAssets.value)
   next.add(assetId)
   failedAssets.value = next

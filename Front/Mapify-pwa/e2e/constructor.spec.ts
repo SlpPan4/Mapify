@@ -42,11 +42,43 @@ test('a missing layout blocks drawing but keeps sketch-less submission available
   await expect(page.locator('.submission-preview')).toContainText('No sketch will be submitted')
 })
 
-test('missing operator artwork shows initials and prevents an invalid asset reference', async ({ page }) => {
+test('missing operator artwork places initials with friendly, enemy, and neutral roles', async ({ page, api }) => {
   await openCoastlineConstructor(page, 'Defense')
   const doc = page.getByRole('button', { name: 'Place Doc' })
   await expect(doc).toContainText('D')
-  await expect(doc).toBeDisabled()
+  await expect(doc).toBeEnabled()
+  await doc.click()
+  const canvas = page.locator('.shared-sketch')
+
+  await canvas.click({ position: { x: 100, y: 80 } })
+  await page.getByRole('button', { name: 'enemy', exact: true }).click()
+  await canvas.click({ position: { x: 160, y: 100 } })
+  await page.getByRole('button', { name: 'neutral', exact: true }).click()
+  await canvas.click({ position: { x: 220, y: 120 } })
+
+  const operators = page.locator('[data-element-type="operator"]')
+  await expect(operators).toHaveCount(3)
+  for (const [index, role] of ['friendly', 'enemy', 'neutral'].entries()) {
+    const operator = operators.nth(index)
+    await expect(operator).toHaveClass(new RegExp(`role-${role}`))
+    await expect(operator).toHaveAttribute('aria-label', 'Doc')
+    await expect(operator).toContainText('D')
+    await expect(operator.locator('img')).toHaveCount(0)
+  }
+
+  await page.getByRole('button', { name: 'Continue to submission' }).click()
+  await page.locator('#sub-name').fill('Placeholder roles')
+  await page.locator('#sub-video').fill('https://www.youtube.com/watch?v=dQw4w9WgXx4')
+  await page.getByRole('button', { name: 'Submit strategy for review' }).click()
+  const submitted = api.strats[0]!
+  expect(submitted.side).toBe('Defense')
+  expect(submitted.operatorIds).toEqual([])
+  const sketch = submitted.sketch as { elements: Array<{ role?: string; assetId?: number | null }> }
+  expect(sketch.elements.map((element) => [element.role, element.assetId])).toEqual([
+    ['friendly', null],
+    ['enemy', null],
+    ['neutral', null],
+  ])
 })
 
 test('the palette supports either-side sketch operators independently of the strategy side', async ({ page }) => {

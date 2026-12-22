@@ -4,7 +4,7 @@ The PWA constructor and the admin moderator use `Front/shared/SketchCanvas.vue` 
 
 ## Reference assets
 
-`GET /api/reference` supplies official maps, bombsites, categories, operators, and each map's `activeLayout`. A layout supplies its ID, source width and height, and `contentUrl`. Operator `iconUrl` supplies palette artwork; initials appear when the URL is absent. Operators without `iconAssetId` cannot be placed because schema 1 requires a valid immutable icon asset reference.
+`GET /api/reference` supplies official maps, bombsites, categories, operators, and each map's `activeLayout`. A layout supplies its ID, source width and height, and `contentUrl`. Operator `iconUrl` supplies palette artwork; initials appear when the URL is absent. Operators without `iconAssetId` can be placed as initials-only placeholders with `assetId: null`. Friendly, enemy, and neutral roles apply to artwork and placeholders alike.
 
 The PWA requests relative asset URLs through its `/api` proxy. It does not load repository files such as `public/maps/<mapId>.png` at runtime. A map without an active layout displays **Layout for this map is not available yet**, disables drawing, and retains sketch-less submission.
 
@@ -12,7 +12,7 @@ The PWA requests relative asset URLs through its `/api` proxy. It does not load 
 
 A draft and submission contain one `sketch` object or `null`. The object has `schemaVersion: 1`, `layoutId`, `canvas: { width, height }`, and a single `elements` array. The array is a discriminated union:
 
-- `operator`: stable `id`, `type: "operator"`, `operatorId`, immutable `assetId`, point coordinates, optional `role`, `scale`, and `rotation`.
+- `operator`: stable `id`, `type: "operator"`, `operatorId`, nullable immutable `assetId`, point coordinates, optional `role`, `scale`, and `rotation`. A null asset ID denotes an initials placeholder.
 - `note`: stable `id`, `type: "note"`, point coordinates, and plain-text `text`.
 
 Browser-generated UUID-based IDs remain attached while elements move or their notes change. Only `schemaVersion: 1` is accepted. Old drafts using parallel `operators` and `notes` arrays or percentage coordinates are discarded during restoration; malformed storage does not prevent application startup.

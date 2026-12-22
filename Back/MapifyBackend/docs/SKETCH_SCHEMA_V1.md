@@ -45,10 +45,10 @@ Coordinates are positions in layout pixels, with `(0, 0)` at the top-left. They 
 
 Schema 1 supports only these discriminators:
 
-- `operator`: existing `operatorId`, existing `assetId` whose media kind is `operator_icon`, required point coordinates, and optional `role`, `scale`, and `rotation`. Scale defaults to 1 and rotation defaults to 0 when omitted.
+- `operator`: existing `operatorId`, required point coordinates, optional nullable `assetId`, and optional `role`, `scale`, and `rotation`. When present, `assetId` must identify media whose kind is `operator_icon`; `null` or an omitted value represents an initials-only placeholder. Scale defaults to 1 and rotation defaults to 0 when omitted.
 - `note`: required point coordinates and non-empty plain-text `text`. JSON carries text, not HTML or rendered content. Newlines, carriage returns, and tabs are allowed; other control characters are rejected.
 
-Sketch operators can belong to either game side. They are visual elements, not strategy filter relations, and are never merged into `operatorIds`. The operator's current icon reference does not have to equal the sketch asset: old sketches retain their original immutable icon after an operator icon replacement.
+Sketch operators can belong to either game side. They are visual elements, not strategy filter relations, and are never merged into `operatorIds`. The operator's current icon reference does not have to equal a non-null sketch asset: old sketches retain their original immutable icon after an operator icon replacement. Placeholders retain the operator ID, role, position, scale, and rotation without referencing media.
 
 The polymorphic contract can add future discriminators in a later schema, but `arrow`, `gadget`, `visionCone`, and all other types are rejected now. Unknown schema versions are also rejected.
 

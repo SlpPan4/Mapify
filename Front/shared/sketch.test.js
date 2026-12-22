@@ -48,6 +48,16 @@ test('schema 1 uses a discriminated elements union and rejects legacy percentage
   assert.equal(isSketchDocument({ ...sketch, elements: [sketch.elements[0], { ...sketch.elements[1], id: sketch.elements[0].id }] }), false)
 })
 
+test('schema 1 operator placeholders retain roles without icon assets', () => {
+  const sketch = createSketchDocument(layout)
+  const placeholder = createOperatorElement({ operatorId: 5, role: 'neutral', x: 100, y: 120 }, canvas)
+  sketch.elements.push(placeholder)
+  assert.equal(placeholder.assetId, null)
+  assert.equal(isSketchDocument(sketch), true)
+  assert.equal(isSketchDocument({ ...sketch, elements: [{ ...placeholder, assetId: 0 }] }), false)
+  assert.equal(assetContentUrl(placeholder.assetId), null)
+})
+
 test('generated element IDs are stable document identifiers and unique across creations', () => {
   const first = createElementId('operator')
   const second = createElementId('operator')

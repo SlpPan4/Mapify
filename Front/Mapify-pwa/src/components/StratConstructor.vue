@@ -48,7 +48,6 @@ function pickSide(side: Side) {
 }
 
 function pickOperator(operator: Operator) {
-  if (!operator.iconAssetId) return
   selectedTool.value =
     selectedTool.value?.type === 'operator' && selectedTool.value.operatorId === operator.id
       ? null
@@ -176,12 +175,10 @@ function commitNote() {
                 {
                   selected:
                     selectedTool?.type === 'operator' && selectedTool.operatorId === operator.id,
-                  unavailable: !operator.iconAssetId,
                 },
               ]"
-              :title="operator.iconAssetId ? operator.name : `${operator.name}: upload an icon before placing`"
+              :title="operator.name"
               :aria-label="`Place ${operator.name}`"
-              :disabled="!operator.iconAssetId"
               @click="pickOperator(operator)"
             >
               <img

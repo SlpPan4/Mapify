@@ -109,7 +109,7 @@ Every new strategy and strategy submission requires `side: "Attack"` or `"Defens
 
 Selected `categoryIds` and `operatorIds` must match that side. This applies to public submissions, admin create/update/patch, and standalone relation-assignment endpoints. Admin create and full/partial update can save side and replacement relation lists together transactionally. When changing side, supply compatible replacement lists or clear them; if omitted lists would retain cross-side relations, the entire update is rejected.
 
-Sketch operators are visual elements and are exempt from filter side consistency. They are not added to strategy `operatorIds`.
+Sketch operators are visual elements and are exempt from filter side consistency. They are not added to strategy `operatorIds`. Their `assetId` may be null for an initials-only placeholder; a non-null asset must be an operator icon.
 
 ## Sketch and submission flow
 

@@ -163,7 +163,6 @@ export const useDraftStore = defineStore('draft', {
       return this.sketch
     },
     placeOperator(operator: Operator, x: number, y: number, role: SketchOperatorRole) {
-      if (!operator.iconAssetId) return false
       const layout = useReferenceStore().mapById(this.mapId)?.activeLayout
       if (!layout) return false
       const sketch = this.ensureSketch(layout)

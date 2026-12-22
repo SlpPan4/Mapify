@@ -118,7 +118,7 @@ MapifyBackend.IntegrationTests/
 
 - Strategy and pending-submission side is explicit on every new write. Relations must match it; unresolved legacy rows may retain null side.
 - `SketchDocument` is a typed schema 1 object with operator/note discriminators. `SketchDocumentTypeHandler` serializes it to `sketch_json` TEXT only at the Dapper boundary. Keep future element types discriminated and versioned.
-- Sketch coordinates are finite layout pixels. Layout/canvas and operator-icon references are validated against the strategy map and media metadata. Sketch operators never join filter relations.
+- Sketch coordinates are finite layout pixels. Layout/canvas and non-null operator-icon references are validated against the strategy map and media metadata. A null sketch `assetId` represents an initials-only placeholder. Sketch operators never join filter relations.
 - Layouts and assets are immutable. New uploads create new asset IDs; activating a layout does not rewrite sketches. Old assets remain available.
 - Runtime files belong below `Media:Root`, with metadata in SQLite. Docker stores database and media together on `/app/data`.
 - Repository defaults are imported idempotently by stable asset key. They never reactivate over an admin layout or replace custom operator icons.

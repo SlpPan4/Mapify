@@ -62,7 +62,7 @@ export function pointerToCanvas(event, imageElement, canvas) {
   )
 }
 
-export function createOperatorElement({ operatorId, assetId, role = 'friendly', x, y, scale = 1, rotation = 0 }, canvas) {
+export function createOperatorElement({ operatorId, assetId = null, role = 'friendly', x, y, scale = 1, rotation = 0 }, canvas) {
   const point = screenToCanvas(x, y, canvas.width, canvas.height, canvas)
   return {
     id: createElementId('operator'),
@@ -114,7 +114,7 @@ export function isSketchDocument(value) {
 
     if (element.type === 'operator') {
       if (!Number.isInteger(element.operatorId) || element.operatorId <= 0) return false
-      if (!Number.isInteger(element.assetId) || element.assetId <= 0) return false
+      if (element.assetId != null && (!Number.isInteger(element.assetId) || element.assetId <= 0)) return false
       if (element.role !== undefined && !ROLES.has(element.role)) return false
       if (element.scale !== undefined && (!Number.isFinite(element.scale) || element.scale < 0.1 || element.scale > 10)) return false
       if (element.rotation !== undefined && (!Number.isFinite(element.rotation) || element.rotation < -360 || element.rotation > 360)) return false

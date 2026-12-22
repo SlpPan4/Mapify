@@ -33,6 +33,15 @@ public class SketchWorkflowTests : ControllerTestsBase
                 Scale = 1.5,
                 Rotation = -45
             },
+            new OperatorSketchElement
+            {
+                Id = "operator-placeholder",
+                OperatorId = 1,
+                AssetId = null,
+                Role = SketchOperatorRole.Neutral,
+                X = 100,
+                Y = 120
+            },
             new NoteSketchElement
             {
                 Id = "01JNOTE00000001",
@@ -325,7 +334,7 @@ public class SketchWorkflowTests : ControllerTestsBase
         Assert.Equal(1, sketch.LayoutId);
         Assert.Equal(1280, sketch.Canvas.Width);
         Assert.Equal(840, sketch.Canvas.Height);
-        Assert.Equal(2, sketch.Elements.Count);
+        Assert.Equal(3, sketch.Elements.Count);
         OperatorSketchElement operatorElement = Assert.IsType<OperatorSketchElement>(sketch.Elements[0]);
         Assert.Equal("01JOPERATOR0001", operatorElement.Id);
         Assert.Equal(1, operatorElement.OperatorId);
@@ -335,7 +344,11 @@ public class SketchWorkflowTests : ControllerTestsBase
         Assert.Equal(650.25, operatorElement.Y);
         Assert.Equal(1.5, operatorElement.Scale);
         Assert.Equal(-45, operatorElement.Rotation);
-        NoteSketchElement note = Assert.IsType<NoteSketchElement>(sketch.Elements[1]);
+        OperatorSketchElement placeholder = Assert.IsType<OperatorSketchElement>(sketch.Elements[1]);
+        Assert.Equal("operator-placeholder", placeholder.Id);
+        Assert.Null(placeholder.AssetId);
+        Assert.Equal(SketchOperatorRole.Neutral, placeholder.Role);
+        NoteSketchElement note = Assert.IsType<NoteSketchElement>(sketch.Elements[2]);
         Assert.Equal("01JNOTE00000001", note.Id);
         Assert.Equal(1120, note.X);
         Assert.Equal(430, note.Y);

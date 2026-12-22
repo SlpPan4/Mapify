@@ -40,11 +40,11 @@ public abstract class SketchElement
     public double Y { get; set; }
 }
 
-/// <summary>An operator icon placed on the canvas; it is independent of strategy filter relations.</summary>
+/// <summary>An operator icon or initials placeholder; it is independent of strategy filter relations.</summary>
 public sealed class OperatorSketchElement : SketchElement
 {
     public int OperatorId { get; set; }
-    public int AssetId { get; set; }
+    public int? AssetId { get; set; }
     [JsonConverter(typeof(SketchOperatorRoleJsonConverter))]
     public SketchOperatorRole? Role { get; set; }
     public double Scale { get; set; } = 1;
