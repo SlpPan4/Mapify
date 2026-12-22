@@ -25,7 +25,7 @@ Services:
 - **pwa** — public installable strategy library at http://localhost:4173
 - **telegram-bot** — starts when `Front/Telegram/.env` contains a valid token
 
-The admin panel source is mounted for hot reload. The PWA service builds the production bundle and proxies `/api` to the backend. The backend database and media live together on the `backend-data` volume at `/app/data` and survive rebuilds.
+Both frontend services use `Front` as their Docker build context so they can include the shared schema 1 sketch renderer and coordinate utilities. The admin panel source is mounted for hot reload. The PWA service builds the production bundle and proxies `/api` to the backend. The backend database and media live together on the `backend-data` volume at `/app/data` and survive rebuilds.
 
 Stop with `Ctrl+C` or `docker compose down`. Adding `-v` permanently deletes both the database and uploaded media volume.
 
@@ -121,13 +121,37 @@ PNG, JPEG, and WebP uploads are supported. Configure limits with:
 - `Media__MaxWidth` and `Media__MaxHeight`
 - `Media__LayoutCanvasWidth` and `Media__LayoutCanvasHeight`
 
-The root `.env.example` lists defaults. Existing layouts and sketches retain their original dimensions and assets when settings or active layouts change.
+The root `.env.example` lists defaults. Existing layouts and sketches retain their original dimensions and assets when settings or active layouts change. Admins upload replacement map layouts from **Maps** and operator/gadget icons from **Operators**; uploads use multipart requests with the configured admin key and refresh reference metadata after success.
 
 ### Backup and relocation
 
 Back up `/app/data` as one unit so SQLite metadata and referenced media remain together. Stop the backend for a straightforward consistent copy, or coordinate a SQLite online backup with the media copy.
 
 To relocate an installation, mount the backed-up directory at `/app/data`, or update `ConnectionStrings__Default` and `Media__Root` together. Restoring only the database does not restore asset content.
+
+## Constructor and frontend tests
+
+The PWA constructor and admin moderation editor share `Front/shared`. Layouts and icons come from `/api/reference` and immutable backend asset URLs. Sketches are typed schema 1 documents in source-layout pixels, with explicit strategy side and visual operator roles independent of filter relations. Pending and published sketches can be moderated; public strategy details render the persisted document read-only.
+
+Opened strategy JSON remains available offline, but full sketch-media caching is not implemented. Missing or unavailable images show readable fallbacks.
+
+Frontend checks:
+
+```bash
+cd Front/Mapify-pwa
+npm run lint && npm run type-check && npm run test:unit && npm run build
+npx playwright install chromium
+npm run test:e2e
+
+cd ../Admin-panel/admin-panel
+npm run test:unit && npm run build
+npx playwright install chromium
+npm run test:e2e
+```
+
+The browser suites start isolated Vite servers and mock API responses. CI runs both suites plus shared unit tests, lint, type-checking, and production builds.
+
+- `Front/Mapify-pwa/docs/CONSTRUCTOR.md` — frontend schema, scaling, drafts, submission/moderation, and offline-media limitation
 
 ## Constructor API documentation
 
@@ -143,6 +167,7 @@ Backend sketch rendering, image composition, PNG/SVG export, and Discord/Telegra
 ```text
 Back/MapifyBackend/       # ASP.NET Core API and integration tests
 Front/Admin-panel/        # Admin panel (application in admin-panel/ subfolder)
+Front/shared/             # Shared schema 1 canvas, coordinate utilities, and Node tests
 Front/Mapify-pwa/         # Public strategy library and PWA
 Front/Discord/            # Discord bot (configured separately)
 Front/Telegram/           # Telegram bot Compose service

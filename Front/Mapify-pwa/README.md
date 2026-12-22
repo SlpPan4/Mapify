@@ -1,11 +1,11 @@
 # Mapify PWA
 
-The public Mapify web app: a Rainbow Six Siege strategy library built with Vue 3, TypeScript, Pinia and vue-router. Installable as a PWA; strategies you fully open are kept on your device for offline use.
+The public Mapify web app: a Rainbow Six Siege strategy library and asset-driven strategy constructor built with Vue 3, TypeScript, Pinia, and vue-router. Installable as a PWA; fully opened strategies are kept on the device for offline reading.
 
 ## Requirements
 
 - Node.js `^22.18.0 || >=24.12.0`
-- The Mapify backend running on `http://localhost:5000` (or reachable via the `VITE_API_PROXY_TARGET` env var)
+- The Mapify backend, normally on `http://localhost:5000`
 
 ## Development
 
@@ -14,35 +14,52 @@ npm install
 npm run dev
 ```
 
-The dev server runs on `http://localhost:5173` and proxies `/api/...` to `http://localhost:5000`. Override the proxy target with the `VITE_API_PROXY_TARGET` environment variable. The service worker is enabled in dev mode, so PWA behavior can be checked without a production build.
+The dev server runs on `http://localhost:5173` and proxies `/api/...` to `http://localhost:5000`. Override the target with `VITE_API_PROXY_TARGET`. The service worker is enabled in development, so PWA behavior can be checked without a production build.
 
-## Build and preview
+Initial data comes from `GET /api/reference` and `GET /api/strats/summary`. The reference response supplies maps/bombsites, explicit-side categories and operators, active map-layout metadata, and operator artwork URLs. Constructor layouts and icons are loaded from those backend URLs rather than frontend map paths. A missing active layout blocks drawing but still permits a sketch-less submission.
 
-```sh
-npm run build      # type-check + production build into dist/
-npm run preview    # serves dist/ on http://localhost:4173 (also proxies /api)
-```
+## Constructor and public sketches
 
-## Lint
+The constructor supports an official map, bombsite, explicit strategy side, operator icons, notes, and removal of placed elements. Schema 1 stores a typed `sketch` with source-layout pixel coordinates and one discriminated `elements` array. Stable element IDs support editing and deletion. Visual operator roles are independent of the explicit side and filter `operatorIds`.
+
+The pre-submission review displays the sketch, filter categories, and filter operators. Submission sends a JSON `sketch` object or `null`, displays server validation errors, and resets the local draft only after acceptance. Approved strategy details render the returned persisted sketch read-only, including roles, scale, rotation, and plain-text notes.
+
+See [docs/CONSTRUCTOR.md](docs/CONSTRUCTOR.md) for pixel conversion, shared renderer behavior, schema/draft handling, moderation, and asset resolution.
+
+Drafts live in versioned localStorage; incompatible percentage-based sketches are discarded without crashing. Opened public strategy JSON, including the sketch, is stored in IndexedDB. **Full offline media caching is not implemented:** unavailable layout/operator images show a readable fallback instead of a broken viewer.
+
+## Checks
 
 ```sh
 npm run lint
+npm run type-check
+npm run test:unit
+npm run build       # type-check + production build into dist/
+npx playwright install chromium
+npm run test:e2e    # starts its own Vite test server
 ```
+
+Playwright covers desktop/mobile constructor placement, reference-driven media, missing assets, stable IDs, exact submission payloads, accepted-only reset, public read-only rendering, and the existing library/offline/PWA flows. Shared Node tests cover schema validation and pixel conversion. Reports and test results are ignored by Git.
+
+## Production preview
+
+```sh
+npm run preview
+```
+
+The preview server runs on `http://localhost:4173` and also proxies `/api`.
 
 ## Docker
 
-From the `Mapify/` directory:
+From the repository root:
 
 ```sh
 docker compose build pwa
 docker compose up backend pwa
 ```
 
-The app is then available on `http://localhost:4173`. The container builds the production bundle and serves it with `vite preview`; `VITE_API_PROXY_TARGET=http://backend:5000` (set in `docker-compose.yaml`) routes API calls to the backend service over the compose network.
+The app is available on `http://localhost:4173`. Compose uses `Front` as the build context to include the shared sketch renderer alongside this application. The production bundle is served with `vite preview`; `VITE_API_PROXY_TARGET=http://backend:5000` routes API calls over the Compose network.
 
-## Notes
+## Deferred work
 
-- End-to-end tests use Playwright: `npm run test:e2e` (requires `npx playwright install` and a running app).
-- All API calls go through `src/api/client.ts`; offline copies of strategies live in IndexedDB (`src/offline/db.ts`).
-- Initial data loading makes two requests: `GET /api/reference` (all maps with bombsites, categories, and operators in one payload) and `GET /api/strats/summary` (enriched strategy summaries used for filtering and map counts). On Home, once a map is picked, the grid collapses into a compact summary with a **Change map** action, secondary filters (bombsite, category, operator, search) are tucked under **More filters**, and the main nav keeps Home, Library, and Submit plus an accessible menu for Offline. Constructor is not listed in navigation, but `/constructor` remains directly routable and its functionality is unchanged.
-- Strategy submissions require an absolute `http://` or `https://` video URL. The public form uses `type="url"`, a full HTTPS placeholder, and client-side validation; the backend remains authoritative. YouTube, TikTok, Instagram, and direct HTTP(S) video links are supported.
+Finished PNG/SVG generation, backend or bot sketch rendering, arrows, vision cones, gadget elements, other constructor tools, full offline media caching, and production strategy seed content are outside this implementation.

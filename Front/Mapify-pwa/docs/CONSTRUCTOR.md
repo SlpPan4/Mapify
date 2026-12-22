@@ -1,0 +1,51 @@
+# Asset-driven strategy constructor
+
+The PWA constructor and the admin moderator use `Front/shared/SketchCanvas.vue` and the utilities in `Front/shared/sketch.js`. Both Vite roots alias `@shared` to this directory.
+
+## Reference assets
+
+`GET /api/reference` supplies official maps, bombsites, categories, operators, and each map's `activeLayout`. A layout supplies its ID, source width and height, and `contentUrl`. Operator `iconUrl` supplies palette artwork; initials appear when the URL is absent. Operators without `iconAssetId` cannot be placed because schema 1 requires a valid immutable icon asset reference.
+
+The PWA requests relative asset URLs through its `/api` proxy. It does not load repository files such as `public/maps/<mapId>.png` at runtime. A map without an active layout displays **Layout for this map is not available yet**, disables drawing, and retains sketch-less submission.
+
+## Schema 1 documents
+
+A draft and submission contain one `sketch` object or `null`. The object has `schemaVersion: 1`, `layoutId`, `canvas: { width, height }`, and a single `elements` array. The array is a discriminated union:
+
+- `operator`: stable `id`, `type: "operator"`, `operatorId`, immutable `assetId`, point coordinates, optional `role`, `scale`, and `rotation`.
+- `note`: stable `id`, `type: "note"`, point coordinates, and plain-text `text`.
+
+Browser-generated UUID-based IDs remain attached while elements move or their notes change. Only `schemaVersion: 1` is accepted. Old drafts using parallel `operators` and `notes` arrays or percentage coordinates are discarded during restoration; malformed storage does not prevent application startup.
+
+Sketch operator roles (`friendly`, `enemy`, `neutral`) are visual metadata. Operators from either game side can appear in the same document. They do not join `operatorIds` and do not determine the explicit strategy `side`; category and operator filter relations must match that side.
+
+## Pixel coordinates and responsive rendering
+
+All persisted positions are source-layout pixels with `(0, 0)` at the top-left. For an event inside the actual image rectangle:
+
+```text
+canvasX = (clientX - imageRect.left) * layout.width / imageRect.width
+canvasY = (clientY - imageRect.top) * layout.height / imageRect.height
+```
+
+The inverse transformation renders elements at the current size. Points are clamped to the inclusive canvas bounds. The shared canvas preserves the layout aspect ratio with `object-fit: contain`; its image rectangle, rather than a padded outer container, is used for pointer conversion. Unit and browser tests cover resizing, desktop/mobile placement, and horizontal overflow.
+
+Operator `scale` defaults to `1`, and `rotation` defaults to `0` degrees. Read-only display preserves both values. Notes are interpolated as text, never rendered as HTML. Missing layout images produce a readable canvas fallback, and missing operator images produce initials or an operator placeholder.
+
+The reference endpoint exposes active layouts only. If a saved sketch references an older layout, its stored canvas and elements remain available but the frontend cannot resolve that layout's content URL. The shared viewer shows the missing-layout fallback instead of substituting a differently sized active layout.
+
+## Draft, submission, and moderation
+
+The versioned `mapify.draft` localStorage record preserves the constructor fields, filter relations, and typed sketch. Incompatible sketches are discarded safely. Before submission, the review section shows the sketch, selected filter categories, and selected filter operators without an additional confirmation dialog.
+
+`POST /api/submissions/strats` receives JSON with explicit `side` and a typed `sketch` object, or `null` when no sketch exists. The client never serializes the sketch into a nested JSON string. Server validation errors remain visible, and the entire local draft is reset only after a successful response. Approval copies the stored document to the public strategy; the public detail view renders that returned document.
+
+Admin moderators can edit pending and published documents with the shared coordinate semantics. They can select, drag, edit notes, delete an individual element, confirm clearing the complete sketch, save, or cancel local edits. Saving uses `PUT /api/submissions/admin/strats/{id}/sketch` or `PUT /api/strats/{id}/sketch`.
+
+## Offline limitation
+
+Opened public strategy JSON, including its sketch, remains in IndexedDB for offline reading. Full offline caching of layouts and operator artwork is intentionally absent. Previously cached browser images may happen to load, but an unavailable image displays the readable fallback; offline media completeness is not guaranteed.
+
+## Deferred work
+
+Finished PNG/SVG generation, backend image composition, Discord/Telegram sketch rendering, arrows, vision cones, gadget elements, other constructor tools, a layout-history interface, a generic media library, and full offline media caching are intentionally deferred.

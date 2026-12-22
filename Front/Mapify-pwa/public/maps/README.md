@@ -1,12 +1,7 @@
-# Map layout images
+# Legacy map layout directory
 
-Drop flat, top-down map layout images here to give the strategy constructor a
-real backdrop instead of the placeholder grid.
+The constructor does not load images from this directory. Runtime layouts are supplied by `GET /api/reference` through each map's `activeLayout.contentUrl`, and image content is served by the backend's immutable asset endpoint.
 
-- File name: `<mapId>.png` (or `<mapId>.svg` as a fallback). The map id is the
-  numeric id from the backend — see it in the URL query when you pick a map on
-  the home page (`/?map=7`), or via `GET /api/maps`.
-- Recommended: roughly 4:3 aspect ratio (the canvas keeps the image fully
-  visible with `object-fit: contain`), around 1200x900 px for PNG.
-- Missing files are fine: the constructor falls back to the flat grid
-  placeholder, so layouts can be added map by map.
+To add or replace a layout, use **Maps** in the admin panel and upload a PNG, JPEG, or WebP image. The upload activates a new backend layout version and preserves older assets for existing sketches. A map without an active layout shows an unavailable-layout state and supports sketch-less submission.
+
+These retained files must not be referenced by new PWA components. Backend-managed media is the source of asset metadata and content.
