@@ -210,6 +210,39 @@ test('mouse-wheel zoom keeps an arbitrary source pixel under the pointer', async
   await expect.poll(() => viewport.evaluate((element) => element.scrollLeft)).toBe(0)
 })
 
+test('left-drag pans a zoomed background while a stationary click still places elements', async ({ page }) => {
+  await openCoastlineConstructor(page)
+  await page.getByRole('button', { name: 'Place Ash' }).click()
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click()
+  const canvas = page.locator('.shared-sketch')
+  const viewport = page.locator('.shared-sketch-viewport')
+  await expect(canvas).toHaveAttribute('data-zoom', '1.25')
+  await expect(canvas).toHaveClass(/pannable/)
+
+  await viewport.click({ position: { x: 80, y: 70 } })
+  await expect(page.locator('[data-element-type="operator"]')).toHaveCount(1)
+
+  const initialScrollLeft = await viewport.evaluate((element) => element.scrollLeft)
+  const initialScrollTop = await viewport.evaluate((element) => element.scrollTop)
+  await viewport.scrollIntoViewIfNeeded()
+  const rect = await viewport.boundingBox()
+  const startX = rect!.x + rect!.width * 0.75
+  const startY = rect!.y + rect!.height * 0.65
+  await page.mouse.move(startX, startY)
+  await page.mouse.down()
+  await page.mouse.move(startX - 90, startY - 60, { steps: 6 })
+  await expect(canvas).toHaveClass(/panning/)
+  await page.mouse.up()
+
+  await expect(canvas).not.toHaveClass(/panning/)
+  expect(await viewport.evaluate((element) => element.scrollLeft)).toBeGreaterThan(initialScrollLeft)
+  expect(await viewport.evaluate((element) => element.scrollTop)).toBeGreaterThan(initialScrollTop)
+  await expect(page.locator('[data-element-type="operator"]')).toHaveCount(1)
+
+  await viewport.click({ position: { x: 50, y: 50 } })
+  await expect(page.locator('[data-element-type="operator"]')).toHaveCount(2)
+})
+
 test('legacy percentage drafts are discarded without crashing', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('mapify.draft', JSON.stringify({

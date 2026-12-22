@@ -70,7 +70,7 @@ See `Back/MapifyBackend/API_DOCUMENTATION.md`, `docs/SKETCH_SCHEMA_V1.md`, and `
 
 ## Constructor and uploads
 
-The moderator supports pending and published sketches: the **Add element** menu inserts filtered operators or notes, and the editor supports point-anchored 100–400% map zoom, select, drag/move, operator scale editing, note editing, individual deletion, confirmed whole-sketch clearing, save, and cancel. Use the shared renderer/editor utilities for any extension. Documents are schema 1 with one discriminated `elements` union and source-layout pixel coordinates. Operators without icons use nullable `assetId` and initials; visual operator roles never join strategy filter relations.
+The moderator supports pending and published sketches: the **Add element** menu inserts filtered operators or notes, and the editor supports point-anchored 100–400% map zoom with left-drag background panning, select, drag/move, operator scale editing, note editing, individual deletion, confirmed whole-sketch clearing, save, and cancel. Use the shared renderer/editor utilities for any extension. Documents are schema 1 with one discriminated `elements` union and source-layout pixel coordinates. Operators without icons use nullable `assetId` and initials; visual operator roles never join strategy filter relations.
 
 Map rows show active layout version/dimensions and replacement upload state. Operator editing offers icon/gadget uploads while preserving unrelated fields on errors. Upload success refreshes reference data. Old assets remain on the backend; no layout-history or generic media-library UI exists.
 

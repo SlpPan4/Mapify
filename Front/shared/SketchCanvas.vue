@@ -52,15 +52,25 @@ const layoutImage = ref<HTMLImageElement | null>(null)
 const renderedSize = ref({ width: props.sketch.canvas.width, height: props.sketch.canvas.height })
 const unzoomedHeight = ref(props.sketch.canvas.height)
 const zoom = ref(1)
+const isPanning = ref(false)
 const layoutFailed = ref(false)
 const failedAssets = ref(new Set<number>())
 let resizeObserver: ResizeObserver | null = null
 let dragging: { id: string; pointerId: number } | null = null
+let panDrag: {
+  pointerId: number
+  startX: number
+  startY: number
+  scrollLeft: number
+  scrollTop: number
+  moved: boolean
+} | null = null
 let zoomFocus: Pick<PointerEvent, 'clientX' | 'clientY'> | null = null
 
 const canvas = computed(() => props.sketch.canvas)
 const layoutUrl = computed(() => resolveAssetUrl(props.layout?.contentUrl, props.assetOrigin))
 const canPlace = computed(() => props.interactive && Boolean(layoutUrl.value) && !layoutFailed.value)
+const canPan = computed(() => props.zoomable && zoom.value > 1 && canPlace.value)
 const stageStyle = computed(() => ({
   aspectRatio: `${canvas.value.width} / ${canvas.value.height}`,
   width: `${zoom.value * 100}%`,
@@ -159,6 +169,8 @@ function rememberZoomFocus(event: PointerEvent) {
 async function setZoom(nextZoom: number, focus?: Pick<PointerEvent, 'clientX' | 'clientY'>) {
   const next = Math.min(4, Math.max(1, Number(nextZoom.toFixed(2))))
   if (next === zoom.value) return
+  panDrag = null
+  isPanning.value = false
 
   const viewportElement = viewport.value
   const imageElement = layoutImage.value ?? stage.value
@@ -220,10 +232,55 @@ function onStagePointerDown(event: PointerEvent) {
     !canPlace.value ||
     event.button !== 0 ||
     dragging ||
+    panDrag ||
     (event.target as HTMLElement).closest('.shared-sketch-element')
   ) return
+
+  if (canPan.value && event.pointerType === 'mouse' && viewport.value) {
+    panDrag = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      scrollLeft: viewport.value.scrollLeft,
+      scrollTop: viewport.value.scrollTop,
+      moved: false,
+    }
+    ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+    return
+  }
+
   const point = pointFromEvent(event)
   if (point) emit('canvas-point', point)
+}
+
+function onStagePointerMove(event: PointerEvent) {
+  rememberZoomFocus(event)
+  if (!panDrag || panDrag.pointerId !== event.pointerId || !viewport.value) return
+  const deltaX = event.clientX - panDrag.startX
+  const deltaY = event.clientY - panDrag.startY
+  if (!panDrag.moved && Math.hypot(deltaX, deltaY) < 4) return
+
+  panDrag.moved = true
+  isPanning.value = true
+  event.preventDefault()
+  viewport.value.scrollLeft = panDrag.scrollLeft - deltaX
+  viewport.value.scrollTop = panDrag.scrollTop - deltaY
+}
+
+function stopPan(event: PointerEvent) {
+  if (!panDrag || panDrag.pointerId !== event.pointerId) return
+  const moved = panDrag.moved
+  panDrag = null
+  isPanning.value = false
+  if (moved) return
+  const point = pointFromEvent(event)
+  if (point) emit('canvas-point', point)
+}
+
+function cancelPan(event: PointerEvent) {
+  if (panDrag?.pointerId !== event.pointerId) return
+  panDrag = null
+  isPanning.value = false
 }
 
 function onElementClick(element: SketchElement) {
@@ -294,13 +351,16 @@ function stopMove(event: PointerEvent) {
       <div
         ref="stage"
         class="shared-sketch"
-        :class="{ interactive, 'layout-missing': !layoutUrl || layoutFailed }"
+        :class="{ interactive, pannable: canPan, panning: isPanning, 'layout-missing': !layoutUrl || layoutFailed }"
         :style="stageStyle"
         :data-canvas-width="canvas.width"
         :data-canvas-height="canvas.height"
         :data-zoom="zoom"
         @pointerdown="onStagePointerDown"
-        @pointermove="rememberZoomFocus"
+        @pointermove="onStagePointerMove"
+        @pointerup="stopPan"
+        @pointercancel="cancelPan"
+        @lostpointercapture="cancelPan"
         @wheel="onWheel"
       >
         <img
@@ -436,6 +496,14 @@ function stopMove(event: PointerEvent) {
 
 .shared-sketch.interactive:not(.layout-missing) {
   cursor: crosshair;
+}
+
+.shared-sketch.pannable {
+  cursor: grab;
+}
+
+.shared-sketch.panning {
+  cursor: grabbing;
 }
 
 .shared-sketch-layout {
