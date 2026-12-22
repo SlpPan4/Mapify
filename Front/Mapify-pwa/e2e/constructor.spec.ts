@@ -110,9 +110,12 @@ test('operators and notes have stable IDs and can be removed individually', asyn
   await expect(page.locator('[data-element-type="operator"]')).toHaveAttribute('data-element-id', firstId!)
 
   await page.locator('[data-element-type="operator"]').click()
+  await expect(page.locator('[data-element-type="operator"]')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Delete selected element' }).click()
   await expect(page.locator('[data-element-type="operator"]')).toHaveCount(0)
   await expect(page.locator('[data-element-type="note"]')).toContainText('rush through balcony')
   await page.locator('[data-element-type="note"]').click()
+  await page.getByRole('button', { name: 'Delete selected element' }).click()
   await expect(page.locator('[data-element-type="note"]')).toHaveCount(0)
 })
 
@@ -135,6 +138,47 @@ for (const viewport of [{ width: 1100, height: 900 }, { width: 390, height: 844 
     await expect(operator).toHaveAttribute('data-y', String((pointerY - imageRect!.y) * 840 / imageRect!.height))
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
     expect(overflow).toBe(false)
+  })
+}
+
+for (const viewport of [{ width: 1100, height: 900 }, { width: 390, height: 844 }]) {
+  test(`zoom preserves dragging and operator scale at ${viewport.width}px without page overflow`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await openCoastlineConstructor(page)
+    await page.getByRole('button', { name: 'Place Ash' }).click()
+    const canvas = page.locator('.shared-sketch')
+    await canvas.click({ position: { x: 100, y: 80 } })
+    const operator = page.locator('[data-element-type="operator"]')
+    const elementId = await operator.getAttribute('data-element-id')
+    const initialWidth = (await canvas.locator('.shared-sketch-layout').boundingBox())!.width
+
+    await page.getByRole('button', { name: 'Zoom in', exact: true }).click()
+    await page.getByRole('button', { name: 'Zoom in', exact: true }).click()
+    await expect(canvas).toHaveAttribute('data-zoom', '1.5')
+    const imageRect = await canvas.locator('.shared-sketch-layout').boundingBox()
+    expect(Math.abs(imageRect!.width - initialWidth * 1.5)).toBeLessThanOrEqual(2)
+
+    const initialX = Number(await operator.getAttribute('data-x'))
+    const elementRect = await operator.boundingBox()
+    await page.mouse.move(elementRect!.x + elementRect!.width / 2, elementRect!.y + elementRect!.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(elementRect!.x + elementRect!.width / 2 + 60, elementRect!.y + elementRect!.height / 2 + 30, { steps: 5 })
+    await page.mouse.up()
+    const movedX = Number(await operator.getAttribute('data-x'))
+    expect(movedX - initialX).toBeCloseTo(60 * 1280 / imageRect!.width, 0)
+
+    await page.getByLabel('Selected operator size').evaluate((input: HTMLInputElement) => {
+      input.value = '1.8'
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await expect(operator).toHaveAttribute('style', /scale\(1\.8\)/)
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('mapify.draft') || '{}'))
+    expect(saved.sketch.elements[0]).toMatchObject({ id: elementId, scale: 1.8 })
+
+    await page.getByRole('button', { name: 'Reset map zoom', exact: true }).click()
+    await expect(canvas).toHaveAttribute('data-zoom', '1')
+    await expect(operator).toHaveAttribute('data-element-id', elementId!)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
   })
 }
 

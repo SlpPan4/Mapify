@@ -24,11 +24,23 @@ const canvasSketch = computed(() =>
 type Tool = { type: 'operator'; operatorId: number } | { type: 'note' } | null
 const selectedTool = ref<Tool>(null)
 const selectedRole = ref<SketchOperatorRole>('friendly')
+const selectedElementId = ref<string | null>(null)
 const pendingNote = ref<{ x: number; y: number; text: string } | null>(null)
 const layoutError = ref(false)
+const selectedElement = computed(() =>
+  draft.sketch?.elements.find((element) => element.id === selectedElementId.value) ?? null,
+)
+const selectedElementName = computed(() => {
+  const element = selectedElement.value
+  if (!element) return ''
+  return element.type === 'operator'
+    ? reference.operators.find((operator) => operator.id === element.operatorId)?.name ?? 'Operator'
+    : 'Note'
+})
 
 watch(() => draft.mapId, () => {
   selectedTool.value = null
+  selectedElementId.value = null
   pendingNote.value = null
   layoutError.value = false
 })
@@ -48,6 +60,7 @@ function pickSide(side: Side) {
 }
 
 function pickOperator(operator: Operator) {
+  selectedElementId.value = null
   selectedTool.value =
     selectedTool.value?.type === 'operator' && selectedTool.value.operatorId === operator.id
       ? null
@@ -55,6 +68,7 @@ function pickOperator(operator: Operator) {
 }
 
 function pickNoteTool() {
+  selectedElementId.value = null
   selectedTool.value = selectedTool.value?.type === 'note' ? null : { type: 'note' }
 }
 
@@ -69,10 +83,13 @@ function initials(name: string): string {
 
 function onCanvasPoint(point: CanvasPoint) {
   if (!selectedTool.value || !draft.side) return
+  selectedElementId.value = null
   if (selectedTool.value.type === 'operator') {
     const tool = selectedTool.value
     const operator = reference.operators.find((item) => item.id === tool.operatorId)
-    if (operator) draft.placeOperator(operator, point.x, point.y, selectedRole.value)
+    if (operator && draft.placeOperator(operator, point.x, point.y, selectedRole.value)) {
+      selectedElementId.value = draft.sketch?.elements.at(-1)?.id ?? null
+    }
   } else {
     pendingNote.value = { ...point, text: '' }
   }
@@ -81,8 +98,32 @@ function onCanvasPoint(point: CanvasPoint) {
 function commitNote() {
   if (!pendingNote.value) return
   const text = pendingNote.value.text.trim()
-  if (text) draft.placeNote(text, pendingNote.value.x, pendingNote.value.y)
+  if (text && draft.placeNote(text, pendingNote.value.x, pendingNote.value.y)) {
+    selectedElementId.value = draft.sketch?.elements.at(-1)?.id ?? null
+  }
   pendingNote.value = null
+}
+
+function selectElement(id: string) {
+  selectedTool.value = null
+  pendingNote.value = null
+  selectedElementId.value = id
+}
+
+function moveElement({ id, x, y }: CanvasPoint & { id: string }) {
+  draft.moveSketchElement(id, x, y)
+}
+
+function scaleSelected(event: Event) {
+  if (!selectedElementId.value) return
+  const scale = Number((event.target as HTMLInputElement).value)
+  draft.setSketchElementScale(selectedElementId.value, scale)
+}
+
+function deleteSelected() {
+  if (!selectedElementId.value) return
+  draft.removeSketchElement(selectedElementId.value)
+  selectedElementId.value = null
 }
 </script>
 
@@ -137,7 +178,8 @@ function commitNote() {
       <p class="muted">
         Sketch on <strong>{{ selectedMap?.name }}</strong> —
         <strong>{{ selectedMap?.bombsites.find((s) => s.id === draft.bombsiteId)?.name }}</strong>.
-        Choose the strategy side, then select a tool and tap the layout. Tap a placed item to remove it.
+        Choose the strategy side, then select a tool and tap the layout. Select a placed item to drag,
+        resize, or delete it.
       </p>
 
       <div class="filter-group" style="max-width: 260px; margin-bottom: 12px">
@@ -224,11 +266,43 @@ function commitNote() {
             :sketch="canvasSketch"
             :layout="layout"
             :operators="reference.operators"
+            :selected-id="selectedElementId"
             interactive
+            editable
+            zoomable
             @canvas-point="onCanvasPoint"
-            @element-click="draft.removeSketchElement"
+            @element-click="selectElement"
+            @move="moveElement"
             @layout-error="layoutError = true"
           />
+
+          <div v-if="selectedElement" class="selected-element-panel" data-testid="selected-sketch-element">
+            <div class="selected-element-header">
+              <div>
+                <strong>Selected: {{ selectedElementName }}</strong>
+                <p class="muted">Drag the element on the map to change its position.</p>
+              </div>
+              <button type="button" class="btn btn-ghost delete-selected-button" @click="deleteSelected">
+                Delete selected element
+              </button>
+            </div>
+            <div v-if="selectedElement.type === 'operator'" class="selected-element-scale">
+              <label for="selected-operator-scale">
+                Operator size: {{ Math.round((selectedElement.scale ?? 1) * 100) }}%
+              </label>
+              <input
+                id="selected-operator-scale"
+                type="range"
+                min="0.5"
+                max="3"
+                step="0.1"
+                :value="selectedElement.scale ?? 1"
+                aria-label="Selected operator size"
+                @input="scaleSelected"
+              />
+            </div>
+            <p v-else class="selected-note-text">{{ selectedElement.text }}</p>
+          </div>
 
           <div v-if="pendingNote" class="form-field" style="margin-top: 12px">
             <label for="note-text">Note text</label>
@@ -259,3 +333,54 @@ function commitNote() {
     </div>
   </div>
 </template>
+
+<style scoped>
+.selected-element-panel {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.selected-element-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.selected-element-header p {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+}
+
+.delete-selected-button {
+  flex-shrink: 0;
+  border-color: var(--accent);
+  color: var(--accent-hover);
+}
+
+.selected-element-scale {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.selected-element-scale input {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.selected-note-text {
+  margin: 12px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .selected-element-header {
+    flex-direction: column;
+  }
+}
+</style>

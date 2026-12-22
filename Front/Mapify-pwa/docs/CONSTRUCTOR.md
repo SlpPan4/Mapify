@@ -28,9 +28,11 @@ canvasX = (clientX - imageRect.left) * layout.width / imageRect.width
 canvasY = (clientY - imageRect.top) * layout.height / imageRect.height
 ```
 
-The inverse transformation renders elements at the current size. Points are clamped to the inclusive canvas bounds. The shared canvas preserves the layout aspect ratio with `object-fit: contain`; its image rectangle, rather than a padded outer container, is used for pointer conversion. Unit and browser tests cover resizing, desktop/mobile placement, and horizontal overflow.
+The inverse transformation renders elements at the current size. Points are clamped to the inclusive canvas bounds. The shared canvas preserves the layout aspect ratio with `object-fit: contain`; its image rectangle, rather than a padded outer container, is used for pointer conversion. Unit and browser tests cover resizing, desktop/mobile placement, enlarged-map dragging, and horizontal overflow.
 
-Operator `scale` defaults to `1`, and `rotation` defaults to `0` degrees. Read-only display preserves both values. Notes are interpolated as text, never rendered as HTML. Missing layout images produce a readable canvas fallback, and missing operator images produce initials or an operator placeholder.
+In the PWA constructor and admin editor, **Zoom in**, **Zoom out**, and **Reset** change the displayed map from 100% to 400% in 25% steps. The enlarged canvas stays inside its own scrollable viewport, so it does not stretch the page or crop the layout. Zoom is a view setting and is not saved in the sketch. Pointer conversion uses the enlarged image rectangle, leaving stored source-pixel positions unchanged.
+
+Selecting an existing element switches the PWA from placement to editing. Both applications support dragging and a separate **Delete selected element** action. The operator size slider persists schema 1 `scale`; `1` means 100%, and `rotation` defaults to `0` degrees. Read-only display preserves both values. Notes remain plain text and use the schema's existing layout-independent text sizing. Notes are interpolated as text, never rendered as HTML. Missing layout images produce a readable canvas fallback, and missing operator images produce initials or an operator placeholder.
 
 The reference endpoint exposes active layouts only. If a saved sketch references an older layout, its stored canvas and elements remain available but the frontend cannot resolve that layout's content URL. The shared viewer shows the missing-layout fallback instead of substituting a differently sized active layout.
 
@@ -40,7 +42,7 @@ The versioned `mapify.draft` localStorage record preserves the constructor field
 
 `POST /api/submissions/strats` receives JSON with explicit `side` and a typed `sketch` object, or `null` when no sketch exists. The client never serializes the sketch into a nested JSON string. Server validation errors remain visible, and the entire local draft is reset only after a successful response. Approval copies the stored document to the public strategy; the public detail view renders that returned document.
 
-Admin moderators can edit pending and published documents with the shared coordinate semantics. They can select, drag, edit notes, delete an individual element, confirm clearing the complete sketch, save, or cancel local edits. Saving uses `PUT /api/submissions/admin/strats/{id}/sketch` or `PUT /api/strats/{id}/sketch`.
+Admin moderators can edit pending and published documents with the shared coordinate semantics. They can zoom the map, select, drag, resize operators, edit notes, delete an individual element, confirm clearing the complete sketch, save, or cancel local edits. Saving uses `PUT /api/submissions/admin/strats/{id}/sketch` or `PUT /api/strats/{id}/sketch`.
 
 ## Offline limitation
 

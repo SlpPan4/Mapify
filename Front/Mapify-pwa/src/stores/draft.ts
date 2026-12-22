@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import {
+  clamp,
   cloneSketchDocument,
   createNoteElement,
   createOperatorElement,
@@ -190,6 +191,19 @@ export const useDraftStore = defineStore('draft', {
       sketch.elements.push(createNoteElement({ text, x, y }, sketch.canvas))
       this.persist()
       return true
+    },
+    moveSketchElement(id: string, x: number, y: number) {
+      const element = this.sketch?.elements.find((item) => item.id === id)
+      if (!element || !this.sketch || !Number.isFinite(x) || !Number.isFinite(y)) return
+      element.x = clamp(x, 0, this.sketch.canvas.width)
+      element.y = clamp(y, 0, this.sketch.canvas.height)
+      this.persist()
+    },
+    setSketchElementScale(id: string, scale: number) {
+      const element = this.sketch?.elements.find((item) => item.id === id)
+      if (element?.type !== 'operator' || !Number.isFinite(scale)) return
+      element.scale = clamp(scale, 0.1, 10)
+      this.persist()
     },
     removeSketchElement(id: string) {
       if (!this.sketch) return
