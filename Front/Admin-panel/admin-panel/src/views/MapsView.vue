@@ -1,8 +1,10 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import MapFormModal from '../components/MapFormModal.vue'
+import AssetUploadField from '../components/AssetUploadField.vue'
 import { useToast } from '../composables/useToast.js'
-import { getMaps, createMap, updateMap, deleteMap } from '../api/maps.js'
+import { createMap, updateMap, deleteMap, uploadMapLayout } from '../api/maps.js'
+import { getReference } from '../api/reference.js'
 import { createBombsite, updateBombsite, deleteBombsite } from '../api/bombsites.js'
 
 const { addToast } = useToast()
@@ -22,8 +24,8 @@ const rows = computed(() => {
 async function loadMaps() {
   loading.value = true
   try {
-    const list = await getMaps()
-    maps.value = list || []
+    const reference = await getReference()
+    maps.value = reference?.maps || []
   } catch (error) {
     addToast(error.message || 'Failed to load maps', 'error')
   } finally {
@@ -80,6 +82,11 @@ async function handleSave(form) {
   }
 }
 
+async function handleLayoutUploaded() {
+  await loadMaps()
+  addToast('Map layout uploaded and activated', 'success')
+}
+
 onMounted(() => {
   loadMaps()
 })
@@ -112,7 +119,7 @@ onMounted(() => {
     </div>
 
     <div class="bg-[#1C1C1F] border border-[#2A2A2E] rounded overflow-hidden">
-      <div v-if="loading" class="py-16 text-center text-[#9CA3AF]">Loading…</div>
+      <div v-if="loading && rows.length === 0" class="py-16 text-center text-[#9CA3AF]">Loading…</div>
       <div v-else-if="rows.length === 0" class="flex flex-col items-center justify-center py-16 gap-3">
         <svg class="w-10 h-10 text-[#2A2A2E]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1">
           <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
@@ -123,7 +130,7 @@ onMounted(() => {
       <table v-else class="w-full">
         <thead>
           <tr class="border-b border-[#2A2A2E]">
-            <th v-for="h in ['ID', 'Name', 'Actions']" :key="h" class="text-left text-[10px] text-[#9CA3AF] font-mono tracking-widest uppercase px-5 py-2.5 whitespace-nowrap">
+            <th v-for="h in ['ID', 'Name', 'Active layout', 'Actions']" :key="h" class="text-left text-[10px] text-[#9CA3AF] font-mono tracking-widest uppercase px-5 py-2.5 whitespace-nowrap">
               {{ h }}
             </th>
           </tr>
@@ -137,6 +144,20 @@ onMounted(() => {
           >
             <td class="px-5 py-3.5"><span class="text-[#9CA3AF] text-xs font-mono">MAP-{{ row.id }}</span></td>
             <td class="px-5 py-3.5"><span class="text-white text-sm font-semibold">{{ row.name }}</span></td>
+            <td class="px-5 py-3.5 min-w-[260px]">
+              <div v-if="row.activeLayout" class="mb-3 text-xs text-[#9CA3AF]">
+                <span class="text-white">Version {{ row.activeLayout.version }}</span> ·
+                {{ row.activeLayout.width }}×{{ row.activeLayout.height }} px
+              </div>
+              <p v-else class="mb-3 text-xs text-[#9CA3AF]">No active layout</p>
+              <AssetUploadField
+                :label="`Upload layout for ${row.name}`"
+                :current-url="row.activeLayout?.contentUrl"
+                fallback="Layout image unavailable"
+                :upload="(file, onProgress) => uploadMapLayout(row.id, file, onProgress)"
+                @uploaded="handleLayoutUploaded"
+              />
+            </td>
             <td class="px-5 py-3.5">
               <div class="flex items-center gap-1.5">
                 <button

@@ -55,6 +55,15 @@ async function handleDelete(operator) {
   }
 }
 
+async function handleAssetUploaded() {
+  const operatorId = modal.value.operator?.id
+  await loadOperators()
+  if (operatorId) {
+    modal.value.operator = operators.value.find((operator) => operator.id === operatorId) || modal.value.operator
+  }
+  addToast('Operator artwork uploaded', 'success')
+}
+
 onMounted(loadOperators)
 </script>
 
@@ -132,6 +141,7 @@ onMounted(loadOperators)
       :saving="saving"
       @close="modal = { open: false, mode: 'create', operator: null }"
       @save="handleSave"
+      @asset-uploaded="handleAssetUploaded"
     />
   </div>
 </template>

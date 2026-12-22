@@ -1,4 +1,4 @@
-import { get, post, put, del } from './client.js'
+import { get, post, put, del, upload } from './client.js'
 
 export function getMaps() {
   return get('api/maps')
@@ -18,4 +18,8 @@ export function updateMap(id, name) {
 
 export function deleteMap(id) {
   return del(`api/admin/maps/${id}`)
+}
+
+export function uploadMapLayout(id, file, onProgress) {
+  return upload(`api/admin/maps/${id}/layout`, file, onProgress)
 }

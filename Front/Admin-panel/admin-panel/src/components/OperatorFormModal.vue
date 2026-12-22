@@ -1,5 +1,7 @@
 <script setup>
 import { ref, watch } from 'vue'
+import AssetUploadField from './AssetUploadField.vue'
+import { uploadOperatorIcon, uploadGadgetIcon } from '../api/operators.js'
 
 const props = defineProps({
   open: Boolean,
@@ -11,7 +13,7 @@ const props = defineProps({
   saving: Boolean,
 })
 
-const emit = defineEmits(['close', 'save'])
+const emit = defineEmits(['close', 'save', 'asset-uploaded'])
 const form = ref({ name: '', side: 'Attack' })
 
 watch(() => props.open, (isOpen) => {
@@ -76,6 +78,23 @@ function handleSubmit() {
                 {{ s }}
               </button>
             </div>
+          </div>
+
+          <div v-if="mode === 'edit' && operator" class="p-4 bg-[#0B0B0C] border border-[#2A2A2E] rounded space-y-5">
+            <AssetUploadField
+              label="Operator icon"
+              :current-url="operator.iconUrl"
+              :fallback="`${form.name || 'Operator'} initials will be used`"
+              :upload="(file, onProgress) => uploadOperatorIcon(operator.id, file, onProgress)"
+              @uploaded="emit('asset-uploaded', $event)"
+            />
+            <AssetUploadField
+              label="Gadget icon"
+              :current-url="operator.gadgetIconUrl"
+              fallback="No gadget artwork uploaded"
+              :upload="(file, onProgress) => uploadGadgetIcon(operator.id, file, onProgress)"
+              @uploaded="emit('asset-uploaded', $event)"
+            />
           </div>
         </form>
 
