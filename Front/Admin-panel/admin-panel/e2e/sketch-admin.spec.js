@@ -91,6 +91,58 @@ test('published sketch editing clears only after explicit confirmation and save'
   await expect(page.getByText('No sketch was submitted.', { exact: true })).toBeVisible()
 })
 
+test('pending sketch editing adds a filtered placeholder operator and a note', async ({ page }) => {
+  await page.goto('/pending')
+  await page.locator('tbody tr').filter({ hasText: 'Pending setup' }).getByRole('button', { name: 'View', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit sketch', exact: true }).click()
+  await page.getByRole('button', { name: '+ Add element', exact: true }).click()
+  const addMenu = page.locator('#add-sketch-element-menu')
+  await page.getByLabel('Filter operators').fill('Doc')
+  await expect(addMenu.getByRole('button', { name: 'Ash', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'enemy', exact: true }).click()
+  await addMenu.getByRole('button', { name: /Doc/ }).click()
+
+  const placeholder = page.locator('[data-element-type="operator"][aria-label="Doc"]')
+  await expect(placeholder).toHaveClass(/role-enemy/)
+  await expect(placeholder).toContainText('D')
+  await expect(placeholder.locator('img')).toHaveCount(0)
+
+  await page.getByRole('button', { name: '+ Add element', exact: true }).click()
+  await addMenu.getByRole('button', { name: 'Note', exact: true }).click()
+  await page.getByLabel('New note text').fill('Watch the cross')
+  await page.getByRole('button', { name: 'Add note', exact: true }).click()
+  await page.getByRole('button', { name: 'Save sketch', exact: true }).click()
+  await expect(page.getByText('Pending sketch updated', { exact: true })).toBeVisible()
+
+  const saved = page.apiState.captured.pendingSketches[0].sketch
+  const operator = saved.elements.find((element) => element.type === 'operator' && element.operatorId === 2)
+  expect(operator).toMatchObject({ assetId: null, role: 'enemy', scale: 1, rotation: 0 })
+  expect(operator.id).toBeTruthy()
+  expect(saved.elements.some((element) => element.type === 'note' && element.text === 'Watch the cross')).toBe(true)
+})
+
+test('published sketch editing adds an icon operator with the selected role', async ({ page }) => {
+  await page.goto('/strats/1')
+  await page.getByRole('button', { name: 'Edit sketch', exact: true }).click()
+  await page.getByRole('button', { name: '+ Add element', exact: true }).click()
+  await page.getByRole('button', { name: 'neutral', exact: true }).click()
+  await page.locator('#add-sketch-element-menu').getByRole('button', { name: 'Ash', exact: true }).click()
+  await page.getByRole('button', { name: 'Save sketch', exact: true }).click()
+  await expect(page.getByText('Published sketch updated', { exact: true })).toBeVisible()
+
+  const saved = page.apiState.captured.publishedSketches[0].sketch
+  const added = saved.elements.at(-1)
+  expect(added).toMatchObject({
+    type: 'operator',
+    operatorId: 1,
+    assetId: 201,
+    role: 'neutral',
+    x: 736,
+    y: 420,
+  })
+  expect(added.id).toBeTruthy()
+})
+
 test('map layout multipart upload activates the returned version and refreshes reference data', async ({ page }) => {
   await page.goto('/maps')
   await page.getByLabel('Upload layout for Oregon', { exact: true }).setInputFiles(uploadFile)

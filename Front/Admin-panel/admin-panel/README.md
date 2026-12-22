@@ -19,6 +19,8 @@ The separately hosted panel resolves relative asset content URLs against `VITE_A
 
 Pending strategy details and public strategy details render the persisted schema 1 sketch. **Edit sketch** enables the shared editor from `Front/shared`:
 
+- use **Add element** to choose Operators or Note, filter alphabetically grouped operators by name, select a role, and insert the element;
+- operators without uploaded artwork are inserted as initials-only placeholders with `assetId: null`;
 - select an element on the canvas or in the element list;
 - drag it to a new source-pixel position;
 - select a note to edit its plain text;

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import SketchCanvas from '@shared/SketchCanvas.vue'
-import { cloneSketchDocument } from '@shared/sketch.js'
+import { cloneSketchDocument, createNoteElement, createOperatorElement } from '@shared/sketch.js'
 import { API_BASE_URL } from '../api/client.js'
 
 const props = defineProps({
@@ -18,10 +18,25 @@ const emit = defineEmits(['save', 'cancel'])
 const working = ref(cloneSketchDocument(props.sketch))
 const selectedId = ref(null)
 const clearConfirm = ref(false)
+const addMenuOpen = ref(false)
+const addCategory = ref('operator')
+const operatorQuery = ref('')
+const newOperatorRole = ref('friendly')
+const newNoteText = ref('')
 
 const selectedElement = computed(() =>
   working.value?.elements.find((element) => element.id === selectedId.value) || null,
 )
+
+const operatorGroups = computed(() => {
+  const query = operatorQuery.value.trim().toLowerCase()
+  const matching = props.operators
+    .filter((operator) => operator.name.toLowerCase().includes(query))
+    .sort((left, right) => left.name.localeCompare(right.name))
+  return ['Attack', 'Defense']
+    .map((side) => ({ side, operators: matching.filter((operator) => operator.side === side) }))
+    .filter((group) => group.operators.length > 0)
+})
 
 watch(
   () => props.sketch,
@@ -29,9 +44,46 @@ watch(
     working.value = cloneSketchDocument(sketch)
     selectedId.value = null
     clearConfirm.value = false
+    closeAddMenu()
   },
   { deep: true },
 )
+
+function closeAddMenu() {
+  addMenuOpen.value = false
+  operatorQuery.value = ''
+  newNoteText.value = ''
+}
+
+function nextPosition() {
+  const index = working.value.elements.length
+  return {
+    x: working.value.canvas.width / 2 + (index % 5) * 32,
+    y: working.value.canvas.height / 2 + (Math.floor(index / 5) % 3) * 32,
+  }
+}
+
+function addOperator(operator) {
+  if (!working.value || working.value.elements.length >= 200) return
+  const element = createOperatorElement({
+    operatorId: operator.id,
+    assetId: operator.iconAssetId,
+    role: newOperatorRole.value,
+    ...nextPosition(),
+  }, working.value.canvas)
+  working.value.elements.push(element)
+  selectedId.value = element.id
+  closeAddMenu()
+}
+
+function addNote() {
+  const text = newNoteText.value.trim()
+  if (!working.value || !text || working.value.elements.length >= 200) return
+  const element = createNoteElement({ text, ...nextPosition() }, working.value.canvas)
+  working.value.elements.push(element)
+  selectedId.value = element.id
+  closeAddMenu()
+}
 
 function moveElement({ id, x, y }) {
   const element = working.value?.elements.find((item) => item.id === id)
@@ -57,6 +109,7 @@ function cancel() {
   working.value = cloneSketchDocument(props.sketch)
   selectedId.value = null
   clearConfirm.value = false
+  closeAddMenu()
   emit('cancel')
 }
 
@@ -71,6 +124,99 @@ function save() {
       <p class="text-xs text-[#9CA3AF]">
         Select an element to edit or delete it. Drag elements to move them in source-layout pixels.
       </p>
+
+      <div class="relative">
+        <button
+          type="button"
+          class="px-3 py-2 border border-[#2A2A2E] text-white rounded text-xs font-semibold hover:border-[#DC2626] disabled:opacity-50"
+          :disabled="working.elements.length >= 200"
+          :aria-expanded="addMenuOpen"
+          aria-controls="add-sketch-element-menu"
+          @click="addMenuOpen ? closeAddMenu() : (addMenuOpen = true)"
+        >
+          + Add element
+        </button>
+        <div
+          v-if="addMenuOpen"
+          id="add-sketch-element-menu"
+          class="absolute left-0 top-[calc(100%+0.5rem)] z-20 w-full max-w-sm p-3 bg-[#141416] border border-[#2A2A2E] rounded shadow-xl space-y-3"
+        >
+          <div class="grid grid-cols-2 gap-1 p-1 bg-[#0B0B0C] rounded" aria-label="Element categories">
+            <button
+              v-for="category in [{ id: 'operator', label: 'Operators' }, { id: 'note', label: 'Note' }]"
+              :key="category.id"
+              type="button"
+              class="px-3 py-1.5 rounded text-xs"
+              :class="addCategory === category.id ? 'bg-[#1C1C1F] text-white' : 'text-[#9CA3AF]'"
+              :aria-pressed="addCategory === category.id"
+              @click="addCategory = category.id"
+            >
+              {{ category.label }}
+            </button>
+          </div>
+
+          <template v-if="addCategory === 'operator'">
+            <input
+              v-model="operatorQuery"
+              type="search"
+              class="w-full bg-[#0B0B0C] border border-[#2A2A2E] rounded text-sm text-white px-3 py-2"
+              placeholder="Filter operators"
+              aria-label="Filter operators"
+            />
+            <div class="flex items-center gap-1" aria-label="New operator role">
+              <button
+                v-for="role in ['friendly', 'enemy', 'neutral']"
+                :key="role"
+                type="button"
+                class="px-2.5 py-1 rounded border text-xs capitalize"
+                :class="newOperatorRole === role ? 'border-[#DC2626] text-white' : 'border-[#2A2A2E] text-[#9CA3AF]'"
+                :aria-pressed="newOperatorRole === role"
+                @click="newOperatorRole = role"
+              >
+                {{ role }}
+              </button>
+            </div>
+            <div class="max-h-56 overflow-y-auto space-y-3">
+              <section v-for="group in operatorGroups" :key="group.side">
+                <h4 class="text-[10px] font-mono text-[#9CA3AF] uppercase tracking-widest mb-1">{{ group.side }}</h4>
+                <button
+                  v-for="operator in group.operators"
+                  :key="operator.id"
+                  type="button"
+                  class="w-full flex items-center justify-between px-3 py-2 rounded text-left text-sm text-white hover:bg-[#1C1C1F]"
+                  @click="addOperator(operator)"
+                >
+                  <span>{{ operator.name }}</span>
+                  <span v-if="!operator.iconAssetId" class="text-[10px] text-[#9CA3AF]">Initials</span>
+                </button>
+              </section>
+              <p v-if="operatorGroups.length === 0" class="text-xs text-[#9CA3AF] px-1 py-2">
+                No operators match this filter.
+              </p>
+            </div>
+          </template>
+
+          <div v-else class="space-y-2">
+            <label for="new-moderation-note" class="block text-xs text-white">New note text</label>
+            <textarea
+              id="new-moderation-note"
+              v-model="newNoteText"
+              rows="2"
+              maxlength="500"
+              class="w-full bg-[#0B0B0C] border border-[#2A2A2E] rounded text-sm text-white px-3 py-2"
+            ></textarea>
+            <button
+              type="button"
+              class="px-3 py-2 bg-[#DC2626] text-white rounded text-xs font-semibold disabled:opacity-50"
+              :disabled="!newNoteText.trim()"
+              @click="addNote"
+            >
+              Add note
+            </button>
+          </div>
+        </div>
+      </div>
+
       <SketchCanvas
         :sketch="working"
         :layout="layout"
