@@ -2,6 +2,8 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
+RUN apt-get update && apt-get install -y --no-install-recommends libfontconfig1 && rm -rf /var/lib/apt/lists/*
+
 COPY MapifyBackend/MapifyBackend.csproj MapifyBackend/
 COPY MapifyBackend.IntegrationTests/MapifyBackend.IntegrationTests.csproj MapifyBackend.IntegrationTests/
 RUN dotnet restore MapifyBackend.IntegrationTests/MapifyBackend.IntegrationTests.csproj
@@ -29,7 +31,7 @@ COPY --from=publish /app/publish .
 
 # Install curl for healthchecks and ensure the non-root user can write the SQLite database
 USER root
-RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends curl libfontconfig1 && rm -rf /var/lib/apt/lists/*
 RUN mkdir -p /app/data && chown -R app:app /app/data
 USER app
 
