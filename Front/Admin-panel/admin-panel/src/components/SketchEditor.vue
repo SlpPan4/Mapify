@@ -93,6 +93,12 @@ function moveElement({ id, x, y }) {
   }
 }
 
+function scaleSelected(event) {
+  if (selectedElement.value?.type !== 'operator') return
+  const scale = Number(event.target.value)
+  if (Number.isFinite(scale)) selectedElement.value.scale = Math.min(10, Math.max(0.1, scale))
+}
+
 function deleteSelected() {
   if (!working.value || !selectedId.value) return
   working.value.elements = working.value.elements.filter((element) => element.id !== selectedId.value)
@@ -122,7 +128,8 @@ function save() {
   <div class="space-y-4" data-testid="sketch-editor">
     <template v-if="working">
       <p class="text-xs text-[#9CA3AF]">
-        Select an element to edit or delete it. Drag elements to move them in source-layout pixels.
+        Select an element to edit, resize, or delete it. Drag elements to move them in source-layout pixels.
+        Use the zoom controls to inspect details; the viewport scrolls when the map is enlarged.
       </p>
 
       <div class="relative">
@@ -225,6 +232,7 @@ function save() {
         :selected-id="selectedId"
         interactive
         editable
+        zoomable
         @element-click="selectedId = $event"
         @move="moveElement"
       />
@@ -256,10 +264,26 @@ function save() {
             class="w-full bg-[#141416] border border-[#2A2A2E] rounded text-sm text-white px-3 py-2"
           ></textarea>
         </template>
-        <p v-else class="text-xs text-[#9CA3AF]">
-          Position: {{ Math.round(selectedElement.x) }}, {{ Math.round(selectedElement.y) }} ·
-          Scale {{ selectedElement.scale ?? 1 }} · Rotation {{ selectedElement.rotation ?? 0 }}°
-        </p>
+        <div v-else class="space-y-2">
+          <p class="text-xs text-[#9CA3AF]">
+            Position: {{ Math.round(selectedElement.x) }}, {{ Math.round(selectedElement.y) }} ·
+            Rotation {{ selectedElement.rotation ?? 0 }}°
+          </p>
+          <label :for="`moderation-scale-${selectedElement.id}`" class="block text-xs text-white">
+            Operator size: {{ Math.round((selectedElement.scale ?? 1) * 100) }}%
+          </label>
+          <input
+            :id="`moderation-scale-${selectedElement.id}`"
+            type="range"
+            min="0.5"
+            max="3"
+            step="0.1"
+            :value="selectedElement.scale ?? 1"
+            class="w-full accent-[#DC2626]"
+            aria-label="Selected operator size"
+            @input="scaleSelected"
+          />
+        </div>
         <button
           type="button"
           class="px-3 py-2 bg-[rgba(220,38,38,0.12)] border border-[#DC2626] text-[#EF4444] rounded text-xs font-semibold"

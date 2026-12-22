@@ -53,12 +53,19 @@ test('pending sketch moderation supports cancel, move, note editing, and individ
   await page.getByRole('button', { name: 'Edit sketch', exact: true }).click()
   const operator = page.locator('[data-element-id="operator-1"]')
   const initialX = Number(await operator.getAttribute('data-x'))
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click()
+  await expect(page.locator('.shared-sketch')).toHaveAttribute('data-zoom', '1.25')
   const rect = await operator.boundingBox()
   await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2)
   await page.mouse.down()
   await page.mouse.move(rect.x + rect.width / 2 + 50, rect.y + rect.height / 2 + 20, { steps: 5 })
   await page.mouse.up()
   expect(Number(await operator.getAttribute('data-x'))).not.toBe(initialX)
+  await page.getByLabel('Selected operator size').evaluate((input) => {
+    input.value = '1.8'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await expect(operator).toHaveAttribute('style', /scale\(1\.8\)/)
 
   await page.getByRole('button', { name: 'Inappropriate note', exact: true }).click()
   await page.getByRole('button', { name: 'Delete selected element' }).click()
@@ -72,6 +79,7 @@ test('pending sketch moderation supports cancel, move, note editing, and individ
   expect(saved.elements.some((element) => element.id === 'note-bad')).toBe(false)
   expect(saved.elements.find((element) => element.id === 'note-good').text).toBe('Hold the safe balcony')
   expect(saved.elements.find((element) => element.id === 'operator-1').x).not.toBe(initialX)
+  expect(saved.elements.find((element) => element.id === 'operator-1').scale).toBe(1.8)
 })
 
 test('published sketch editing clears only after explicit confirmation and save', async ({ page }) => {
@@ -127,6 +135,10 @@ test('published sketch editing adds an icon operator with the selected role', as
   await page.getByRole('button', { name: '+ Add element', exact: true }).click()
   await page.getByRole('button', { name: 'neutral', exact: true }).click()
   await page.locator('#add-sketch-element-menu').getByRole('button', { name: 'Ash', exact: true }).click()
+  await page.getByLabel('Selected operator size').evaluate((input) => {
+    input.value = '2.2'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
   await page.getByRole('button', { name: 'Save sketch', exact: true }).click()
   await expect(page.getByText('Published sketch updated', { exact: true })).toBeVisible()
 
@@ -137,6 +149,7 @@ test('published sketch editing adds an icon operator with the selected role', as
     operatorId: 1,
     assetId: 201,
     role: 'neutral',
+    scale: 2.2,
     x: 736,
     y: 420,
   })

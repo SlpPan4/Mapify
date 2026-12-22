@@ -21,8 +21,10 @@ Pending strategy details and public strategy details render the persisted schema
 
 - use **Add element** to choose Operators or Note, filter alphabetically grouped operators by name, select a role, and insert the element;
 - operators without uploaded artwork are inserted as initials-only placeholders with `assetId: null`;
+- use the 100–400% map zoom controls and scroll the enlarged canvas without changing stored coordinates;
 - select an element on the canvas or in the element list;
 - drag it to a new source-pixel position;
+- resize a selected operator with the persisted schema 1 `scale` slider;
 - select a note to edit its plain text;
 - delete one selected element;
 - confirm **Clear whole sketch** to stage a complete clear;

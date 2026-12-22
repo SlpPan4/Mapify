@@ -131,7 +131,7 @@ To relocate an installation, mount the backed-up directory at `/app/data`, or up
 
 ## Constructor and frontend tests
 
-The PWA constructor and admin moderation editor share `Front/shared`. Layouts and icons come from `/api/reference` and immutable backend asset URLs. Operators without artwork use initials with a nullable sketch `assetId`. Sketches are typed schema 1 documents in source-layout pixels, with explicit strategy side and visual operator roles independent of filter relations. Moderators can add operators and notes to pending and published sketches; public strategy details render the persisted document read-only.
+The PWA constructor and admin moderation editor share `Front/shared`. Layouts and icons come from `/api/reference` and immutable backend asset URLs. Operators without artwork use initials with a nullable sketch `assetId`. Sketches are typed schema 1 documents in source-layout pixels, with explicit strategy side and visual operator roles independent of filter relations. Both editors provide 100–400% map zoom, element selection and dragging, persisted operator sizing, and separate deletion. Moderators can add operators and notes to pending and published sketches; public strategy details render the persisted document read-only.
 
 Opened strategy JSON remains available offline, but full sketch-media caching is not implemented. Missing or unavailable images show readable fallbacks.
 
