@@ -58,10 +58,32 @@ test('the strategy metadata and the plan are shown next to the video', async ({ 
   await expect(page.locator('.detail-meta')).toContainText('Rush')
   await expect(page.locator('.detail-meta .badge')).toHaveText('Attack')
   await expect(page.locator('.detail-meta .op-badge[title="Ash"]')).toBeVisible()
-  await expect(page.locator('.card')).toContainText('Ash rushes Hookah Lounge')
+  await expect(page.locator('.card').filter({ hasText: 'The plan' })).toContainText('Ash rushes Hookah Lounge')
 })
 
 // Story: a strategy can be handed to a teammate as a QR code.
+test('the saved public sketch renders roles, notes, scale, and rotation read-only', async ({ page }) => {
+  await page.goto('/strats/1')
+  const sketch = page.locator('.sketch-public-card')
+  await expect(sketch.locator('.shared-sketch-layout')).toHaveAttribute('src', '/api/assets/1005/content')
+  await expect(sketch.locator('[data-element-id="operator-friendly"]')).toHaveClass(/role-friendly/)
+  await expect(sketch.locator('[data-element-id="operator-friendly"]')).toHaveAttribute('style', /rotate\(15deg\) scale\(1.25\)/)
+  await expect(sketch.locator('[data-element-id="operator-enemy"]')).toHaveClass(/role-enemy/)
+  await expect(sketch.locator('[data-element-id="note-safe"]')).toHaveText('<b>Balcony</b> & hold')
+  await expect(sketch.locator('b')).toHaveCount(0)
+  await expect(sketch.locator('button[data-element-id]')).toHaveCount(3)
+})
+
+test('missing sketch media produces a readable fallback', async ({ page }) => {
+  await page.context().route('**/api/assets/1005/content', (route) => route.abort())
+  await page.context().route('**/api/assets/201/content', (route) => route.abort())
+  await page.goto('/strats/1')
+  const sketch = page.locator('.sketch-public-card')
+  await expect(sketch.locator('.shared-sketch-asset-fallback')).toContainText('Layout image unavailable')
+  await expect(sketch.locator('[data-element-id="operator-friendly"]')).toContainText('A')
+  await expect(sketch.locator('[data-element-id="note-safe"]')).toContainText('<b>Balcony</b>')
+})
+
 test('the strategy view offers QR sharing of its link', async ({ page }) => {
   await page.goto('/strats/1')
   await page.getByRole('button', { name: 'Share this strategy' }).click()

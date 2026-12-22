@@ -56,7 +56,13 @@ export const OPERATORS = [
   { id: 6, name: 'Lesion', side: 'Defense' },
   { id: 7, name: 'Azami', side: 'Defense' },
   { id: 8, name: 'Skopos', side: 'Defense' },
-]
+].map((operator) => ({
+  ...operator,
+  iconAssetId: operator.id === 5 ? null : 200 + operator.id,
+  gadgetAssetId: null,
+  iconUrl: operator.id === 5 ? null : `/api/assets/${200 + operator.id}/content`,
+  gadgetIconUrl: null,
+}))
 
 interface SeedStrat {
   id: number
@@ -68,6 +74,7 @@ interface SeedStrat {
   side: 'Attack' | 'Defense'
   categoryIds: number[]
   operatorIds: number[]
+  sketch?: unknown
 }
 
 export const STRATS: SeedStrat[] = [
@@ -81,6 +88,16 @@ export const STRATS: SeedStrat[] = [
     side: 'Attack',
     categoryIds: [1],
     operatorIds: [1],
+    sketch: {
+      schemaVersion: 1,
+      layoutId: 105,
+      canvas: { width: 1280, height: 840 },
+      elements: [
+        { id: 'operator-friendly', type: 'operator', operatorId: 1, assetId: 201, role: 'friendly', x: 320, y: 210, scale: 1.25, rotation: 15 },
+        { id: 'operator-enemy', type: 'operator', operatorId: 6, assetId: 206, role: 'enemy', x: 640, y: 420, scale: 1, rotation: 0 },
+        { id: 'note-safe', type: 'note', x: 700, y: 300, text: '<b>Balcony</b> & hold' },
+      ],
+    },
   },
   {
     id: 2,
@@ -152,8 +169,7 @@ function toSummary(s: SeedStrat) {
 }
 
 function toDetail(s: SeedStrat) {
-  const { side: _side, ...detail } = toSummary(s)
-  return detail
+  return { ...toSummary(s), sketch: s.sketch ?? null }
 }
 
 export interface CapturedSubmissions {
@@ -190,12 +206,30 @@ async function installApiMock(page: Page): Promise<CapturedSubmissions> {
     const respond = (body: unknown, status = 200) =>
       route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 
+    if (request.method() === 'GET' && /^\/api\/assets\/\d+\/content$/.test(path)) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'),
+      })
+    }
     if (request.method() === 'GET' && path === '/api/reference') {
       return respond(
         envelope({
           maps: MAPS.map((m) => ({
             ...m,
             bombsites: BOMBSITES.filter((b) => b.mapId === m.id),
+            activeLayout: m.id === 2 ? null : {
+              id: 100 + m.id,
+              mapId: m.id,
+              version: 1,
+              assetId: 1000 + m.id,
+              width: 1280,
+              height: 840,
+              isActive: true,
+              createdAt: '2026-12-22T00:00:00Z',
+              contentUrl: `/api/assets/${1000 + m.id}/content`,
+            },
           })),
           categories: CATEGORIES,
           operators: OPERATORS,

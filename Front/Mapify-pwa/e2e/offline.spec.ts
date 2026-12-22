@@ -47,7 +47,7 @@ test('a saved strategy stays fully readable without a connection', async ({ page
   await expect(page.locator('h1.page-title')).toHaveText('Cool Ash Rush')
   await expect(page.locator('.page-subtitle')).toContainText('copy saved on this device')
   // The written plan, map, side, categories and operators are available.
-  await expect(page.locator('.card')).toContainText('Ash rushes Hookah Lounge')
+  await expect(page.locator('.card').filter({ hasText: 'The plan' })).toContainText('Ash rushes Hookah Lounge')
   await expect(page.locator('.detail-meta')).toContainText('Coastline')
   await expect(page.locator('.detail-meta .badge')).toHaveText('Attack')
   await expect(page.locator('.detail-meta .op-badge[title="Ash"]')).toBeVisible()
