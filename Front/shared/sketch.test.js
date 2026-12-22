@@ -17,7 +17,7 @@ const canvas = { width: 1280, height: 840 }
 const layout = { id: 7, ...canvas }
 
 test('screen and canvas coordinates round-trip at multiple rendered sizes', () => {
-  for (const [width, height] of [[1280, 840], [640, 420], [337, 221.5]]) {
+  for (const [width, height] of [[1280, 840], [640, 420], [337, 221.5], [1920, 1260]]) {
     const point = screenToCanvas(width * 0.25, height * 0.75, width, height, canvas)
     assert.deepEqual(point, { x: 320, y: 630 })
     const screen = canvasToScreen(point.x, point.y, width, height, canvas)

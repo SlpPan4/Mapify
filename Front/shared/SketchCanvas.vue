@@ -26,6 +26,7 @@ const props = withDefaults(
     interactive?: boolean
     editable?: boolean
     selectedId?: string | null
+    zoomable?: boolean
   }>(),
   {
     layout: null,
@@ -34,6 +35,7 @@ const props = withDefaults(
     interactive: false,
     editable: false,
     selectedId: null,
+    zoomable: false,
   },
 )
 
@@ -47,6 +49,7 @@ const emit = defineEmits<{
 const stage = ref<HTMLElement | null>(null)
 const layoutImage = ref<HTMLImageElement | null>(null)
 const renderedSize = ref({ width: props.sketch.canvas.width, height: props.sketch.canvas.height })
+const zoom = ref(1)
 const layoutFailed = ref(false)
 const failedAssets = ref(new Set<number>())
 let resizeObserver: ResizeObserver | null = null
@@ -55,13 +58,18 @@ let dragging: { id: string; pointerId: number } | null = null
 const canvas = computed(() => props.sketch.canvas)
 const layoutUrl = computed(() => resolveAssetUrl(props.layout?.contentUrl, props.assetOrigin))
 const canPlace = computed(() => props.interactive && Boolean(layoutUrl.value) && !layoutFailed.value)
-const stageStyle = computed(() => ({ aspectRatio: `${canvas.value.width} / ${canvas.value.height}` }))
+const stageStyle = computed(() => ({
+  aspectRatio: `${canvas.value.width} / ${canvas.value.height}`,
+  width: `${zoom.value * 100}%`,
+}))
 const screenRatio = computed(() => renderedSize.value.width / canvas.value.width)
 
 watch(layoutUrl, () => {
   layoutFailed.value = false
   nextTick(updateRenderedSize)
 })
+
+watch(zoom, () => nextTick(updateRenderedSize))
 
 onMounted(() => {
   if (stage.value) {
@@ -136,6 +144,10 @@ function onAssetError(assetId: number | null | undefined) {
   failedAssets.value = next
 }
 
+function changeZoom(delta: number) {
+  zoom.value = Math.min(4, Math.max(1, Number((zoom.value + delta).toFixed(2))))
+}
+
 function pointFromEvent(event: PointerEvent) {
   const target = layoutImage.value ?? stage.value
   return target ? pointerToCanvas(event, target, canvas.value) : null
@@ -178,77 +190,177 @@ function stopMove(event: PointerEvent) {
 </script>
 
 <template>
-  <div
-    ref="stage"
-    class="shared-sketch"
-    :class="{ interactive, 'layout-missing': !layoutUrl || layoutFailed }"
-    :style="stageStyle"
-    :data-canvas-width="canvas.width"
-    :data-canvas-height="canvas.height"
-    @pointerdown="onStagePointerDown"
-  >
-    <img
-      v-if="layoutUrl && !layoutFailed"
-      ref="layoutImage"
-      class="shared-sketch-layout"
-      :src="layoutUrl"
-      alt="Map layout"
-      draggable="false"
-      @load="updateRenderedSize"
-      @error="layoutFailed = true; emit('layout-error')"
-    />
-    <div v-else class="shared-sketch-asset-fallback">
-      <strong>Layout image unavailable.</strong>
-      <span>Saved element positions remain readable on the original canvas.</span>
+  <div class="shared-sketch-shell">
+    <div v-if="zoomable" class="shared-sketch-toolbar" aria-label="Map zoom controls">
+      <span>Map zoom</span>
+      <div class="shared-sketch-zoom-controls">
+        <button
+          type="button"
+          class="shared-sketch-zoom-button"
+          aria-label="Zoom out"
+          :disabled="zoom <= 1"
+          @click="changeZoom(-0.25)"
+        >
+          −
+        </button>
+        <output class="shared-sketch-zoom-value" aria-label="Current map zoom">
+          {{ Math.round(zoom * 100) }}%
+        </output>
+        <button
+          type="button"
+          class="shared-sketch-zoom-button"
+          aria-label="Zoom in"
+          :disabled="zoom >= 4"
+          @click="changeZoom(0.25)"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          class="shared-sketch-zoom-button shared-sketch-zoom-reset"
+          aria-label="Reset map zoom"
+          :disabled="zoom === 1"
+          @click="zoom = 1"
+        >
+          Reset
+        </button>
+      </div>
     </div>
 
-    <button
-      v-for="element in sketch.elements"
-      :key="element.id"
-      type="button"
-      class="shared-sketch-element"
-      :class="[
-        `shared-sketch-${element.type}`,
-        element.type === 'operator' ? `role-${element.role ?? 'neutral'}` : '',
-        { selected: selectedId === element.id, draggable: editable },
-      ]"
-      :style="elementStyle(element)"
-      :data-element-id="element.id"
-      :data-element-type="element.type"
-      :data-x="element.x"
-      :data-y="element.y"
-      :tabindex="interactive ? 0 : -1"
-      :aria-label="element.type === 'operator' ? operatorById(element.operatorId)?.name ?? 'Operator' : `Note: ${element.text}`"
-      @click.stop="onElementClick(element)"
-      @pointerdown="startMove($event, element)"
-      @pointermove="moveElement"
-      @pointerup="stopMove"
-      @pointercancel="stopMove"
-    >
-      <span
-        v-if="element.type === 'operator'"
-        class="shared-sketch-operator-token"
-        :style="operatorStyle()"
+    <div class="shared-sketch-viewport">
+      <div
+        ref="stage"
+        class="shared-sketch"
+        :class="{ interactive, 'layout-missing': !layoutUrl || layoutFailed }"
+        :style="stageStyle"
+        :data-canvas-width="canvas.width"
+        :data-canvas-height="canvas.height"
+        :data-zoom="zoom"
+        @pointerdown="onStagePointerDown"
       >
         <img
-          v-if="showOperatorImage(element)"
-          :src="operatorUrl(element)!"
-          :alt="operatorById(element.operatorId)?.name ?? 'Operator'"
+          v-if="layoutUrl && !layoutFailed"
+          ref="layoutImage"
+          class="shared-sketch-layout"
+          :src="layoutUrl"
+          alt="Map layout"
           draggable="false"
-          @error="onAssetError(element.assetId)"
+          @load="updateRenderedSize"
+          @error="layoutFailed = true; emit('layout-error')"
         />
-        <span v-else>{{ initials(operatorById(element.operatorId)?.name ?? '?') }}</span>
-      </span>
-      <span v-else class="shared-sketch-note-text" :style="noteStyle()">{{ element.text }}</span>
-    </button>
+        <div v-else class="shared-sketch-asset-fallback">
+          <strong>Layout image unavailable.</strong>
+          <span>Saved element positions remain readable on the original canvas.</span>
+        </div>
+
+        <button
+          v-for="element in sketch.elements"
+          :key="element.id"
+          type="button"
+          class="shared-sketch-element"
+          :class="[
+            `shared-sketch-${element.type}`,
+            element.type === 'operator' ? `role-${element.role ?? 'neutral'}` : '',
+            { selected: selectedId === element.id, draggable: editable },
+          ]"
+          :style="elementStyle(element)"
+          :data-element-id="element.id"
+          :data-element-type="element.type"
+          :data-x="element.x"
+          :data-y="element.y"
+          :tabindex="interactive ? 0 : -1"
+          :aria-label="element.type === 'operator' ? operatorById(element.operatorId)?.name ?? 'Operator' : `Note: ${element.text}`"
+          @click.stop="onElementClick(element)"
+          @pointerdown="startMove($event, element)"
+          @pointermove="moveElement"
+          @pointerup="stopMove"
+          @pointercancel="stopMove"
+        >
+          <span
+            v-if="element.type === 'operator'"
+            class="shared-sketch-operator-token"
+            :style="operatorStyle()"
+          >
+            <img
+              v-if="showOperatorImage(element)"
+              :src="operatorUrl(element)!"
+              :alt="operatorById(element.operatorId)?.name ?? 'Operator'"
+              draggable="false"
+              @error="onAssetError(element.assetId)"
+            />
+            <span v-else>{{ initials(operatorById(element.operatorId)?.name ?? '?') }}</span>
+          </span>
+          <span v-else class="shared-sketch-note-text" :style="noteStyle()">{{ element.text }}</span>
+        </button>
+      </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.shared-sketch {
-  position: relative;
+.shared-sketch-shell {
   width: 100%;
   max-width: 100%;
+}
+
+.shared-sketch-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  color: var(--muted, #9ca3af);
+  font-size: 0.75rem;
+}
+
+.shared-sketch-zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.shared-sketch-zoom-button {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong, #3a4148);
+  border-radius: 4px;
+  background: var(--surface, #141416);
+  color: var(--text, #fff);
+  cursor: pointer;
+}
+
+.shared-sketch-zoom-button:hover:not(:disabled) {
+  border-color: var(--accent, #dc2626);
+}
+
+.shared-sketch-zoom-button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.shared-sketch-zoom-reset {
+  margin-left: 4px;
+  font-size: 0.75rem;
+}
+
+.shared-sketch-zoom-value {
+  min-width: 48px;
+  color: var(--text, #fff);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.shared-sketch-viewport {
+  width: 100%;
+  max-width: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.shared-sketch {
+  position: relative;
+  box-sizing: border-box;
   overflow: hidden;
   border: 1px solid var(--border-strong, #3a4148);
   border-radius: var(--radius-lg, 6px);
