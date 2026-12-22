@@ -3,23 +3,25 @@ import { computed } from 'vue'
 import SideBadge from './SideBadge.vue'
 import StatusBadge from './StatusBadge.vue'
 import VideoPlayer from './VideoPlayer.vue'
+import SketchModerationSection from './SketchModerationSection.vue'
 
 const props = defineProps({
   submission: Object,
   categories: Array,
   operators: Array,
   maps: Array,
+  saveSketch: {
+    type: Function,
+    required: true,
+  },
 })
 
 const emit = defineEmits(['close', 'approve', 'reject'])
 
 const isOpen = computed(() => !!props.submission)
 
-const mapName = computed(() => {
-  if (!props.submission?.mapId) return '—'
-  const map = props.maps?.find((m) => m.id === props.submission.mapId)
-  return map?.name || props.submission.mapId
-})
+const mapDetails = computed(() => props.maps?.find((map) => map.id === props.submission?.mapId))
+const mapName = computed(() => mapDetails.value?.name || props.submission?.mapId || '—')
 
 const categoryNames = computed(() => {
   if (!props.submission?.categoryIds?.length) return []
@@ -95,6 +97,15 @@ function handleReject() {
           <p class="text-white/90 text-sm leading-relaxed bg-[#1C1C1F] border border-[#2A2A2E] rounded p-4">
             {{ submission.description || 'No description provided.' }}
           </p>
+        </div>
+
+        <div class="bg-[#1C1C1F] border border-[#2A2A2E] rounded p-4">
+          <SketchModerationSection
+            :sketch="submission.sketch"
+            :map="mapDetails"
+            :operators="operators"
+            :save-sketch="saveSketch"
+          />
         </div>
 
         <div v-if="submission.videoUrl">

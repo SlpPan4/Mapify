@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted } from 'vue'
 import SideBadge from '../components/SideBadge.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { getPendingStratSubmissions, getPendingCategorySubmissions } from '../api/submissions.js'
@@ -51,7 +51,7 @@ async function loadDashboard() {
       id: `SUB-${s.id}`,
       name: s.name,
       type: 'Strat',
-      side: deriveSide(s, categories || []),
+      side: s.side,
       map: s.mapId ? findMapName(s.mapId) : '—',
       submittedBy: 'User',
       submittedAt: s.submittedAt,
@@ -77,12 +77,6 @@ async function loadDashboard() {
   } finally {
     loading.value = false
   }
-}
-
-function deriveSide(submission, categories) {
-  if (!submission.categoryIds?.length) return 'Attack'
-  const cat = categories.find((c) => c.id === submission.categoryIds[0])
-  return cat?.side || 'Attack'
 }
 
 const maps = ref([])

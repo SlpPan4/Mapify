@@ -11,10 +11,12 @@ import {
   rejectStratSubmission,
   approveCategorySubmission,
   rejectCategorySubmission,
+  getPendingStratSubmission,
+  updatePendingStratSketch,
 } from '../api/submissions.js'
 import { getCategories } from '../api/categories.js'
 import { getOperators } from '../api/operators.js'
-import { getMaps } from '../api/maps.js'
+import { getReference } from '../api/reference.js'
 
 const { addToast } = useToast()
 
@@ -50,30 +52,23 @@ function enrichSubmissions(list, type) {
   return list.map((s) => ({
     ...s,
     type,
-    side: type === 'strat' ? deriveStratSide(s) : s.side,
     mapId: type === 'strat' ? s.mapId : null,
   }))
-}
-
-function deriveStratSide(submission) {
-  if (!submission.categoryIds?.length) return 'Attack'
-  const cat = categories.value.find((c) => c.id === submission.categoryIds[0])
-  return cat?.side || 'Attack'
 }
 
 async function loadData() {
   loading.value = true
   try {
-    const [strats, cats, catsList, opsList, mapsList] = await Promise.all([
+    const [strats, cats, catsList, opsList, reference] = await Promise.all([
       getPendingStratSubmissions(),
       getPendingCategorySubmissions(),
       getCategories(),
       getOperators(),
-      getMaps(),
+      getReference(),
     ])
     categories.value = catsList || []
     operators.value = opsList || []
-    maps.value = mapsList || []
+    maps.value = reference?.maps || []
     stratSubmissions.value = enrichSubmissions(strats || [], 'strat')
     categorySubmissions.value = enrichSubmissions(cats || [], 'category')
   } catch (error) {
@@ -97,6 +92,32 @@ function toggleRow(id) {
   const newSelected = new Set(selected.value)
   newSelected.has(id) ? newSelected.delete(id) : newSelected.add(id)
   selected.value = newSelected
+}
+
+async function openDetail(row) {
+  if (row.type !== 'strat') {
+    detail.value = row
+    return
+  }
+  try {
+    detail.value = { ...(await getPendingStratSubmission(row.id)), type: 'strat' }
+  } catch (error) {
+    addToast(error.message || 'Failed to load submission', 'error')
+  }
+}
+
+async function savePendingSketch(sketch) {
+  try {
+    await updatePendingStratSketch(detail.value.id, sketch)
+    detail.value = { ...detail.value, sketch }
+    stratSubmissions.value = stratSubmissions.value.map((submission) =>
+      submission.id === detail.value.id ? { ...submission, sketch } : submission,
+    )
+    addToast('Pending sketch updated', 'success')
+  } catch (error) {
+    addToast(error.message || 'Failed to update pending sketch', 'error')
+    throw error
+  }
 }
 
 async function approve(id) {
@@ -280,7 +301,7 @@ onMounted(() => {
             <td class="px-4 py-3.5">
               <div class="flex items-center gap-1.5">
                 <button
-                  @click="detail = row"
+                  @click="openDetail(row)"
                   class="w-7 h-7 flex items-center justify-center rounded text-[#9CA3AF] hover:text-white hover:bg-[#141416] border border-transparent hover:border-[#2A2A2E] transition-all"
                   title="View"
                 >
@@ -319,6 +340,7 @@ onMounted(() => {
       :categories="categories"
       :operators="operators"
       :maps="maps"
+      :save-sketch="savePendingSketch"
       @close="detail = null"
       @approve="approve"
       @reject="reject"

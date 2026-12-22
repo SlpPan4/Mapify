@@ -4,18 +4,17 @@ import { useRoute, useRouter } from 'vue-router'
 import SideBadge from '../components/SideBadge.vue'
 import StratFormModal from '../components/StratFormModal.vue'
 import VideoPlayer from '../components/VideoPlayer.vue'
+import SketchModerationSection from '../components/SketchModerationSection.vue'
 import { useToast } from '../composables/useToast.js'
 import {
   getStratById,
-  updateStrat,
+  patchStrat,
+  updateStratSketch,
   deleteStrat,
-  assignCategoryToStrat,
-  removeCategoryFromStrat,
 } from '../api/strats.js'
-import { assignOperatorToStrat, removeOperatorFromStrat } from '../api/operators.js'
 import { getCategories } from '../api/categories.js'
 import { getOperators } from '../api/operators.js'
-import { getMaps } from '../api/maps.js'
+import { getReference } from '../api/reference.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -32,16 +31,16 @@ const confirmDelete = ref(false)
 async function loadStrat() {
   loading.value = true
   try {
-    const [detail, cats, ops, ms] = await Promise.all([
+    const [detail, cats, ops, reference] = await Promise.all([
       getStratById(route.params.id),
       getCategories(),
       getOperators(),
-      getMaps(),
+      getReference(),
     ])
     strat.value = detail
     categories.value = cats || []
     operators.value = ops || []
-    maps.value = ms || []
+    maps.value = reference?.maps || []
   } catch (error) {
     addToast(error.message || 'Failed to load strat', 'error')
   } finally {
@@ -52,40 +51,32 @@ async function loadStrat() {
 async function handleSave(form) {
   try {
     const map = maps.value.find((m) => m.id === form.mapId)
-    await updateStrat(strat.value.id, {
+    await patchStrat(strat.value.id, {
       name: form.name,
       videoUrl: form.videoUrl || '',
       mapName: map?.name || '',
       bombsiteId: form.bombsiteId ?? null,
       description: form.description,
+      side: form.side,
+      categoryIds: form.categoryIds,
+      operatorIds: form.operatorIds,
     })
-
-    const currentCategoryIds = strat.value.categories?.map((c) => c.id) || []
-    const currentOperatorIds = strat.value.operators?.map((o) => o.id) || []
-
-    const toRemoveCategories = currentCategoryIds.filter((id) => !form.categoryIds.includes(id))
-    const toAddCategories = form.categoryIds.filter((id) => !currentCategoryIds.includes(id))
-    const toRemoveOperators = currentOperatorIds.filter((id) => !form.operatorIds.includes(id))
-    const toAddOperators = form.operatorIds.filter((id) => !currentOperatorIds.includes(id))
-
-    for (const id of toRemoveCategories) {
-      await removeCategoryFromStrat(strat.value.id, id)
-    }
-    for (const id of toAddCategories) {
-      await assignCategoryToStrat(strat.value.id, id)
-    }
-    for (const id of toRemoveOperators) {
-      await removeOperatorFromStrat(id, strat.value.id)
-    }
-    for (const id of toAddOperators) {
-      await assignOperatorToStrat(id, strat.value.id)
-    }
-
     addToast('Strat updated', 'success')
     editOpen.value = false
     await loadStrat()
   } catch (error) {
     addToast(error.message || 'Failed to update strat', 'error')
+  }
+}
+
+async function savePublishedSketch(sketch) {
+  try {
+    await updateStratSketch(strat.value.id, sketch)
+    strat.value = { ...strat.value, sketch }
+    addToast('Published sketch updated', 'success')
+  } catch (error) {
+    addToast(error.message || 'Failed to update published sketch', 'error')
+    throw error
   }
 }
 
@@ -136,7 +127,7 @@ onMounted(() => {
         <div class="flex-1 min-w-0">
           <div class="flex items-center gap-3 mb-2 flex-wrap">
             <span class="text-[#9CA3AF] text-xs font-mono">STR-{{ strat.id }}</span>
-            <SideBadge :side="strat.categories[0]?.side || strat.operators[0]?.side || 'Attack'" />
+            <SideBadge :side="strat.side" />
           </div>
           <h1 class="text-white font-bold text-2xl leading-tight mb-3">{{ strat.name }}</h1>
           <div class="flex items-center gap-4 text-sm text-[#9CA3AF] flex-wrap">
@@ -184,6 +175,15 @@ onMounted(() => {
         <div class="bg-[#1C1C1F] border border-[#2A2A2E] rounded p-5">
           <div class="text-[11px] tracking-[0.18em] uppercase mb-2 text-[#9CA3AF]" style="font-family: 'Rajdhani', sans-serif; font-weight: 600;">Description</div>
           <p class="text-white/90 text-sm leading-relaxed">{{ strat.description || 'No description provided.' }}</p>
+        </div>
+
+        <div class="bg-[#1C1C1F] border border-[#2A2A2E] rounded p-5">
+          <SketchModerationSection
+            :sketch="strat.sketch"
+            :map="maps.find((map) => map.id === strat.map.id)"
+            :operators="operators"
+            :save-sketch="savePublishedSketch"
+          />
         </div>
 
         <div v-if="strat.videoUrl" class="bg-[#1C1C1F] border border-[#2A2A2E] rounded p-5">

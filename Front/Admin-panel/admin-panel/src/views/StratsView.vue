@@ -7,12 +7,9 @@ import { useToast } from '../composables/useToast.js'
 import {
   getStratsSummary,
   createStrat,
-  updateStrat,
+  patchStrat,
   deleteStrat,
-  assignCategoryToStrat,
-  removeCategoryFromStrat,
 } from '../api/strats.js'
-import { assignOperatorToStrat, removeOperatorFromStrat } from '../api/operators.js'
 import { getCategories } from '../api/categories.js'
 import { getOperators } from '../api/operators.js'
 import { getMaps } from '../api/maps.js'
@@ -116,51 +113,21 @@ async function handleSave(form) {
     const map = maps.value.find((m) => m.id === form.mapId)
     const mapName = map?.name || ''
 
-    const baseData = {
+    const data = {
       name: form.name,
       videoUrl: form.videoUrl || '',
       mapName,
       bombsiteId: form.bombsiteId ?? null,
       description: form.description,
+      side: form.side,
+      categoryIds: form.categoryIds,
+      operatorIds: form.operatorIds,
     }
 
-    let stratId
     if (modal.value.mode === 'create') {
-      const result = await createStrat(baseData)
-      stratId = result?.stratId
+      await createStrat({ ...data, sketch: null })
     } else {
-      stratId = modal.value.strat.id
-      await updateStrat(stratId, baseData)
-    }
-
-    if (modal.value.mode === 'edit') {
-      const currentCategoryIds = modal.value.strat.categories?.map((c) => c.id) || []
-      const currentOperatorIds = modal.value.strat.operators?.map((o) => o.id) || []
-
-      const toRemoveCategories = currentCategoryIds.filter((id) => !form.categoryIds.includes(id))
-      const toAddCategories = form.categoryIds.filter((id) => !currentCategoryIds.includes(id))
-      const toRemoveOperators = currentOperatorIds.filter((id) => !form.operatorIds.includes(id))
-      const toAddOperators = form.operatorIds.filter((id) => !currentOperatorIds.includes(id))
-
-      for (const id of toRemoveCategories) {
-        await removeCategoryFromStrat(stratId, id)
-      }
-      for (const id of toAddCategories) {
-        await assignCategoryToStrat(stratId, id)
-      }
-      for (const id of toRemoveOperators) {
-        await removeOperatorFromStrat(id, stratId)
-      }
-      for (const id of toAddOperators) {
-        await assignOperatorToStrat(id, stratId)
-      }
-    } else {
-      for (const id of form.categoryIds) {
-        await assignCategoryToStrat(stratId, id)
-      }
-      for (const id of form.operatorIds) {
-        await assignOperatorToStrat(id, stratId)
-      }
+      await patchStrat(modal.value.strat.id, data)
     }
 
     addToast(modal.value.mode === 'create' ? 'Strat created' : 'Strat updated', 'success')

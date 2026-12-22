@@ -1,4 +1,4 @@
-import { get, post, del } from './client.js'
+import { get, post, put, del } from './client.js'
 
 export function getPendingStratSubmissions() {
   return get('api/submissions/admin/strats')
@@ -6,6 +6,14 @@ export function getPendingStratSubmissions() {
 
 export function getPendingCategorySubmissions() {
   return get('api/submissions/admin/categories')
+}
+
+export function getPendingStratSubmission(id) {
+  return get(`api/submissions/admin/strats/${id}`)
+}
+
+export function updatePendingStratSketch(id, sketch) {
+  return put(`api/submissions/admin/strats/${id}/sketch`, { sketch })
 }
 
 export function approveStratSubmission(id) {

@@ -31,6 +31,10 @@ export function patchStrat(id, data) {
   return patch(`api/strats/${id}`, data)
 }
 
+export function updateStratSketch(id, sketch) {
+  return put(`api/strats/${id}/sketch`, { sketch })
+}
+
 export function deleteStrat(id) {
   return del(`api/strats/${id}`)
 }
