@@ -3,16 +3,19 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import OfflineNotice from '@/components/OfflineNotice.vue'
 import QrShare from '@/components/QrShare.vue'
+import SketchCanvas from '@shared/SketchCanvas.vue'
 import VideoPlayer from '@/components/VideoPlayer.vue'
 import { getStrat } from '@/api/client'
 import { useNotify } from '@/composables/useNotify'
 import { useVibration } from '@/composables/useVibration'
 import { useWakeLock } from '@/composables/useWakeLock'
 import { useOfflineStore } from '@/stores/offline'
-import { deriveSide, type StratDetail } from '@/types'
+import { useReferenceStore } from '@/stores/reference'
+import { type StratDetail } from '@/types'
 
 const route = useRoute()
 const offline = useOfflineStore()
+const reference = useReferenceStore()
 const { notify } = useNotify()
 const { pulse } = useVibration()
 
@@ -25,7 +28,14 @@ const loadFailed = ref(false)
 const fromOfflineCopy = ref(false)
 
 const stratId = computed(() => Number(route.params.id))
-const side = computed(() => (strat.value ? deriveSide(strat.value) : null))
+const side = computed(() => strat.value?.side ?? null)
+const sketchLayout = computed(() => {
+  if (!strat.value?.sketch) return null
+  const active = reference.mapById(strat.value.map.id)?.activeLayout
+  return active?.id === strat.value.sketch.layoutId
+    ? active
+    : { id: strat.value.sketch.layoutId, ...strat.value.sketch.canvas }
+})
 
 function initials(name: string): string {
   return name
@@ -113,6 +123,19 @@ watch(stratId, load, { immediate: true })
       </div>
 
       <VideoPlayer v-if="strat.videoUrl" :url="strat.videoUrl" />
+
+      <div v-if="strat.sketch" class="card sketch-public-card">
+        <h2 style="margin-top: 0">Sketch</h2>
+        <SketchCanvas
+          :sketch="strat.sketch"
+          :layout="sketchLayout"
+          :operators="reference.operators"
+        />
+        <p class="muted sketch-media-note">
+          Images require a connection. If an asset is unavailable, initials and the original canvas
+          positions are shown instead.
+        </p>
+      </div>
 
       <div class="card">
         <h2 style="margin-top: 0">The plan</h2>
