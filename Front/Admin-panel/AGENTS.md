@@ -87,6 +87,6 @@ The reference endpoint supplies only active layout metadata. An older sketch ret
 
 ## Docker
 
-From the repository root, `docker compose up --build backend admin-panel` starts the API and panel on ports 5000 and 5173. Compose uses `Front` as build context, copying `Front/shared` into the image. The application directory is mounted for hot reload and its `node_modules` directory is an anonymous volume. `VITE_API_BASE_URL=http://localhost:5000` is intentional because the browser calls the published backend port.
+From the repository root, `docker compose up --build backend admin-panel` starts the API and panel on ports 5000 and 5173. Compose uses `Front` as build context and preserves the repository directory layout under `/app/Front`, so the Vite `@shared` alias resolves identically on the host and in the container. The application directory is mounted for hot reload and its `node_modules` directory is an anonymous volume. `VITE_API_BASE_URL=http://localhost:5000` is intentional because the browser calls the published backend port.
 
 Admin API keys embedded in a Vite bundle are development protection, not user authentication or a secret-management boundary. Never commit `.env`, credentials, uploaded runtime media, or databases.
