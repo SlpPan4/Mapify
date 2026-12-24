@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using System.Net;
 
 namespace MapifyBackend.IntegrationTests;
 
@@ -17,6 +18,10 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
     private readonly long _mediaMaxFileBytes;
     private readonly int _mediaMaxWidth;
     private readonly int _mediaMaxHeight;
+    private readonly string? _remoteIpAddress;
+    private readonly string? _trustedProxy;
+    private readonly string? _adminApiKey;
+    private readonly string _environment;
 
     public string DatabasePath => _dbFilePath;
     public string MediaRoot => $"{_dbFilePath}.media";
@@ -27,10 +32,18 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
         bool includeDemo = true,
         long mediaMaxFileBytes = 10 * 1024 * 1024,
         int mediaMaxWidth = 8192,
-        int mediaMaxHeight = 8192)
+        int mediaMaxHeight = 8192,
+        string? remoteIpAddress = null,
+        string? trustedProxy = null,
+        string? adminApiKey = TestAdminKey,
+        string environment = "Development")
     {
         _dbFilePath = Path.Combine(Path.GetTempPath(), $"mapify_test_{Guid.NewGuid()}.db");
         _includeDemo = includeDemo;
+        _remoteIpAddress = remoteIpAddress;
+        _trustedProxy = trustedProxy;
+        _adminApiKey = adminApiKey;
+        _environment = environment;
         _mediaMaxFileBytes = mediaMaxFileBytes;
         _mediaMaxWidth = mediaMaxWidth;
         _mediaMaxHeight = mediaMaxHeight;
@@ -45,25 +58,45 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        builder.UseEnvironment(_environment);
         builder.ConfigureAppConfiguration((_, config) =>
         {
-            config.AddInMemoryCollection(new Dictionary<string, string?>
+            var settings = new Dictionary<string, string?>
             {
-                ["AdminApi:Key"] = TestAdminKey,
+                ["AdminApi:Key"] = _adminApiKey,
                 ["Seeding:IncludeDemo"] = _includeDemo ? "true" : "false",
                 ["ConnectionStrings:Default"] = $"Data Source={_dbFilePath}",
                 ["Media:Root"] = MediaRoot,
                 ["Media:MaxFileBytes"] = _mediaMaxFileBytes.ToString(),
                 ["Media:MaxWidth"] = _mediaMaxWidth.ToString(),
                 ["Media:MaxHeight"] = _mediaMaxHeight.ToString()
-            });
+            };
+            if (_trustedProxy is not null)
+                settings["ForwardedHeaders:KnownProxies:0"] = _trustedProxy;
+            config.AddInMemoryCollection(settings);
         });
 
         builder.ConfigureServices(services =>
         {
             // Override rate limits for the test app instance (last registration wins).
             services.AddSingleton(_rateLimitOptions);
+            if (_remoteIpAddress is not null)
+                services.Insert(0, ServiceDescriptor.Singleton<IStartupFilter>(
+                    new RemoteAddressStartupFilter(IPAddress.Parse(_remoteIpAddress))));
         });
+    }
+
+    private sealed class RemoteAddressStartupFilter(IPAddress remoteAddress) : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use(async (context, nextRequest) =>
+            {
+                context.Connection.RemoteIpAddress = remoteAddress;
+                await nextRequest();
+            });
+            next(app);
+        };
     }
 
     protected override void Dispose(bool disposing)
