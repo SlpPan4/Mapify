@@ -1,5 +1,7 @@
+using System.Net;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
 using MapifyBackend.database_files;
 using MapifyBackend.Media;
 using MapifyBackend.Sketches;
@@ -53,6 +55,22 @@ builder.Services.AddCors(options =>
     });
 });
 
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 2;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+
+    string[] trustedProxies = builder.Configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [];
+    foreach (string proxy in trustedProxies)
+    {
+        if (!IPAddress.TryParse(proxy, out IPAddress? proxyAddress))
+            throw new InvalidOperationException($"Forwarded headers proxy '{proxy}' is not a valid IP address.");
+        options.KnownProxies.Add(proxyAddress);
+    }
+});
+
 // Rate limiting for the public submission endpoints (anti-spam).
 // Limits come from config (RateLimiting:Submissions) but are resolved per request
 // from DI, so integration tests can override them via the service collection.
@@ -77,17 +95,11 @@ builder.Services.AddRateLimiter(options =>
 
 var app = builder.Build();
 
-// Initialize after Build() so host and test configuration overrides are visible.
-bool includeDemo = app.Configuration.GetValue<bool?>("Seeding:IncludeDemo") ?? isDevelopment;
-string connectionString = app.Configuration.GetConnectionString("Default") ?? "Data Source=database.db";
-MediaOptions mediaOptions = app.Configuration.GetSection("Media").Get<MediaOptions>() ?? new MediaOptions();
-DatabaseInitializer.EnsureDatabaseCreated(connectionString, includeDemo, mediaOptions.Root);
-
 // Resolve admin API key after Build() so test/host-level configuration overrides are visible.
 // From config in every environment; the dev fallback applies only in Development.
 string? adminApiKey = app.Configuration["AdminApi:Key"];
 
-if (string.IsNullOrEmpty(adminApiKey))
+if (string.IsNullOrWhiteSpace(adminApiKey))
 {
     if (!isDevelopment)
         throw new InvalidOperationException(
@@ -99,7 +111,18 @@ if (!isDevelopment && adminApiKey == "mapify-dev-admin-key")
     throw new InvalidOperationException(
         "The dev admin API key must not be used outside Development. Set a unique AdminApi__Key.");
 
+if (!isDevelopment && adminApiKey.Length < 32)
+    throw new InvalidOperationException(
+        "The admin API key must contain at least 32 characters outside Development.");
+
+// Initialize only after configuration is valid so a bad deployment cannot touch data.
+bool includeDemo = app.Configuration.GetValue<bool?>("Seeding:IncludeDemo") ?? isDevelopment;
+string connectionString = app.Configuration.GetConnectionString("Default") ?? "Data Source=database.db";
+MediaOptions mediaOptions = app.Configuration.GetSection("Media").Get<MediaOptions>() ?? new MediaOptions();
+DatabaseInitializer.EnsureDatabaseCreated(connectionString, includeDemo, mediaOptions.Root);
+
 // Middleware
+app.UseForwardedHeaders();
 app.UseCors("AppCors");
 app.UseRateLimiter();
 app.UseMiddleware<ApiKeyAuthMiddleware>(adminApiKey);

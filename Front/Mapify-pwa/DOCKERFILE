@@ -1,4 +1,4 @@
-FROM node:22-alpine
+FROM node:22-alpine AS build
 
 WORKDIR /app/pwa
 
@@ -7,7 +7,16 @@ RUN npm ci
 COPY Mapify-pwa/ ./
 COPY shared /app/shared
 
-EXPOSE 4173
-
 RUN npm run build
+
+FROM build AS development
+
+EXPOSE 4173
 CMD ["npm", "run", "preview", "--", "--host"]
+
+FROM caddy:2.10-alpine AS production
+
+COPY Mapify-pwa/Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /app/pwa/dist /srv
+
+EXPOSE 80
