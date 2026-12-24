@@ -1,0 +1,31 @@
+{
+	auto_https off
+}
+
+:80 {
+	encode gzip zstd
+	root * /srv
+
+	# The app shell and service worker must be revalidated after each deployment.
+	@static_response not path /api/*
+	header @static_response Cache-Control "no-cache"
+
+	# Preserve this order: API and hashed assets must be handled before SPA rewrites.
+	route {
+		handle /api/* {
+			reverse_proxy backend:5000 {
+				# Cloudflare sets this after removing client-supplied versions. The private
+				# gateway is reachable only through the tunnel or the VPS loopback interface.
+				header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+			}
+		}
+
+		handle /assets/* {
+			header Cache-Control "public, max-age=31536000, immutable"
+			file_server
+		}
+
+		try_files {path} /index.html
+		file_server
+	}
+}
