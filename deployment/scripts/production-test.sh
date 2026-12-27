@@ -29,6 +29,33 @@ fail() {
     exit 1
 }
 
+assert_status() {
+    local expected=$1 actual=$2 description=$3 body_file=$4
+    if [[ ${actual} != "${expected}" ]]; then
+        [[ ! -s ${body_file} ]] || cat "${body_file}" >&2
+        fail "${description} returned HTTP ${actual}; expected ${expected}"
+    fi
+}
+
+write_padded_json() {
+    local file=$1 prefix=$2 suffix=$3 target_size=$4 padding_length actual_size
+    padding_length=$((target_size - ${#prefix} - ${#suffix}))
+    (( padding_length >= 0 )) || fail "JSON prefix exceeds the requested body size"
+    printf '%s' "${prefix}" >"${file}"
+    printf '%*s' "${padding_length}" '' | tr ' ' 'x' >>"${file}"
+    printf '%s' "${suffix}" >>"${file}"
+    actual_size=$(wc -c <"${file}")
+    [[ ${actual_size} -eq ${target_size} ]] || fail "could not create a ${target_size}-byte JSON fixture"
+}
+
+repeat_ids() {
+    local count=$1 index ids=''
+    for (( index = 0; index < count; index++ )); do
+        ids+=',1'
+    done
+    printf '%s' "${ids:1}"
+}
+
 mkdir -p "${WORK_DIR}/data" "${WORK_DIR}/backups"
 cat >"${ENV_FILE}" <<EOF
 ADMIN_API_KEY=${ADMIN_KEY}
@@ -78,6 +105,7 @@ fi
 
 printf '%s\n' 'Starting with empty runtime data...'
 compose up -d
+compose exec -T gateway caddy validate --config //etc/caddy/Caddyfile
 MAPIFY_SMOKE_BASE_URL="http://127.0.0.1:${HTTP_PORT}" \
     MAPIFY_SMOKE_EXPECT_EMPTY_DATABASE=true "${ROOT_DIR}/deployment/scripts/smoke-test.sh"
 
@@ -107,6 +135,92 @@ RESTARTED_ASSET_HASH=$(curl -fsS "http://127.0.0.1:${HTTP_PORT}${ASSET_URL}" | s
 [[ ${ORIGINAL_ASSET_HASH} == "${RESTARTED_ASSET_HASH}" ]] || fail "referenced media did not survive restart"
 grep -q "${ASSET_URL}" <(curl -fsS "http://127.0.0.1:${HTTP_PORT}/api/reference") \
     || fail "database no longer references the uploaded media"
+
+printf '%s\n' 'Checking the complete public submission and moderation workflow...'
+BASE_URL="http://127.0.0.1:${HTTP_PORT}"
+BACKEND_URL="http://127.0.0.1:${BACKEND_PORT}"
+STRATEGY_NAME="Production workflow $(date -u +%s)-$$"
+MAX_SUBMISSION_BYTES=$((512 * 1024))
+STRATEGY_PREFIX="{\"name\":\"${STRATEGY_NAME}\",\"videoUrl\":\"https://example.com/production-test\",\"mapId\":1,\"side\":\"Attack\",\"categoryIds\":[1],\"operatorIds\":[1],\"padding\":\""
+write_padded_json "${WORK_DIR}/submission.json" "${STRATEGY_PREFIX}" '"}' "${MAX_SUBMISSION_BYTES}"
+STATUS=$(curl -sS -o "${WORK_DIR}/submission-response.json" -w '%{http_code}' \
+    -H 'Content-Type: application/json' --data-binary "@${WORK_DIR}/submission.json" \
+    "${BASE_URL}/api/submissions/strats")
+assert_status 201 "${STATUS}" 'maximum-size valid strategy submission' "${WORK_DIR}/submission-response.json"
+SUBMISSION_ID=$(sed -n 's/.*"submissionId":\([0-9][0-9]*\).*/\1/p' "${WORK_DIR}/submission-response.json")
+[[ ${SUBMISSION_ID} =~ ^[0-9]+$ ]] || fail "strategy submission did not return a numeric ID"
+
+curl -fsS "${BASE_URL}/api/strats" -o "${WORK_DIR}/public-before-moderation.json"
+if grep -q "${STRATEGY_NAME}" "${WORK_DIR}/public-before-moderation.json"; then
+    fail "pending strategy is publicly visible"
+fi
+curl -fsS -H "X-Api-Key: ${ADMIN_KEY}" \
+    "${BASE_URL}/api/submissions/admin/strats/${SUBMISSION_ID}" -o "${WORK_DIR}/pending-strategy.json"
+grep -q "${STRATEGY_NAME}" "${WORK_DIR}/pending-strategy.json" || fail "submitted strategy is not pending"
+
+curl -fsS -X POST -H "X-Api-Key: ${ADMIN_KEY}" \
+    "${BASE_URL}/api/submissions/admin/strats/${SUBMISSION_ID}/approve" -o "${WORK_DIR}/approval.json"
+STRAT_ID=$(sed -n 's/.*"stratId":\([0-9][0-9]*\).*/\1/p' "${WORK_DIR}/approval.json")
+[[ ${STRAT_ID} =~ ^[0-9]+$ ]] || fail "strategy approval did not return a numeric ID"
+curl -fsS "${BASE_URL}/api/strats/${STRAT_ID}" -o "${WORK_DIR}/public-after-moderation.json"
+grep -q "${STRATEGY_NAME}" "${WORK_DIR}/public-after-moderation.json" || fail "approved strategy is not public"
+
+printf '%s\n' 'Checking production request-size and relation-count rejection...'
+write_padded_json "${WORK_DIR}/oversized-strategy.json" "${STRATEGY_PREFIX}" '"}' "$((MAX_SUBMISSION_BYTES + 1))"
+STATUS=$(curl -sS -o "${WORK_DIR}/oversized-strategy-response.json" -w '%{http_code}' \
+    -H 'Content-Type: application/json' --data-binary "@${WORK_DIR}/oversized-strategy.json" \
+    "${BASE_URL}/api/submissions/strats")
+assert_status 413 "${STATUS}" 'oversized strategy submission' "${WORK_DIR}/oversized-strategy-response.json"
+write_padded_json "${WORK_DIR}/oversized-category.json" \
+    '{"name":"Oversized category","side":"Attack","padding":"' '"}' "$((MAX_SUBMISSION_BYTES + 1))"
+STATUS=$(curl -sS -o "${WORK_DIR}/oversized-category-response.json" -w '%{http_code}' \
+    -H 'Content-Type: application/json' --data-binary "@${WORK_DIR}/oversized-category.json" \
+    "${BASE_URL}/api/submissions/categories")
+assert_status 413 "${STATUS}" 'oversized category submission' "${WORK_DIR}/oversized-category-response.json"
+EXCESS_IDS=$(repeat_ids 65)
+for field in categoryIds operatorIds; do
+    if [[ ${field} == categoryIds ]]; then
+        RELATION_BODY="{\"name\":\"Excess categories\",\"videoUrl\":\"https://example.com\",\"mapId\":1,\"side\":\"Attack\",\"categoryIds\":[${EXCESS_IDS}],\"operatorIds\":[1]}"
+    else
+        RELATION_BODY="{\"name\":\"Excess operators\",\"videoUrl\":\"https://example.com\",\"mapId\":1,\"side\":\"Attack\",\"categoryIds\":[1],\"operatorIds\":[${EXCESS_IDS}]}"
+    fi
+    printf '%s' "${RELATION_BODY}" >"${WORK_DIR}/excess-relations.json"
+    STATUS=$(curl -sS -o "${WORK_DIR}/excess-relations-response.json" -w '%{http_code}' \
+        -H 'Content-Type: application/json' --data-binary "@${WORK_DIR}/excess-relations.json" \
+        "${BASE_URL}/api/submissions/strats")
+    assert_status 400 "${STATUS}" "${field} count rejection" "${WORK_DIR}/excess-relations-response.json"
+    grep -q 'at most 64 IDs' "${WORK_DIR}/excess-relations-response.json" \
+        || fail "${field} count rejection did not explain the limit"
+done
+
+printf '%s\n' 'Checking independent proxy clients and forged direct-header rejection...'
+for (( attempt = 1; attempt <= 10; attempt++ )); do
+    STATUS=$(curl -sS -o "${WORK_DIR}/rate-limit.json" -w '%{http_code}' \
+        -H 'Content-Type: application/json' -H 'CF-Connecting-IP: 198.51.100.10' \
+        -H 'X-Forwarded-Proto: https' -d '{}' "${BASE_URL}/api/submissions/strats")
+    assert_status 400 "${STATUS}" "first client request ${attempt}" "${WORK_DIR}/rate-limit.json"
+done
+STATUS=$(curl -sS -o "${WORK_DIR}/rate-limit.json" -w '%{http_code}' \
+    -H 'Content-Type: application/json' -H 'CF-Connecting-IP: 198.51.100.10' \
+    -H 'X-Forwarded-Proto: https' -d '{}' "${BASE_URL}/api/submissions/strats")
+assert_status 429 "${STATUS}" 'first client over-limit request' "${WORK_DIR}/rate-limit.json"
+STATUS=$(curl -sS -o "${WORK_DIR}/rate-limit.json" -w '%{http_code}' \
+    -H 'Content-Type: application/json' -H 'CF-Connecting-IP: 198.51.100.20' \
+    -H 'X-Forwarded-Proto: https' -d '{}' "${BASE_URL}/api/submissions/strats")
+assert_status 400 "${STATUS}" 'independent second client request' "${WORK_DIR}/rate-limit.json"
+
+for (( attempt = 1; attempt <= 10; attempt++ )); do
+    STATUS=$(curl -sS -o "${WORK_DIR}/direct-rate-limit.json" -w '%{http_code}' \
+        -H 'Content-Type: application/json' -H "X-Forwarded-For: 203.0.113.${attempt}" \
+        -d '{}' "${BACKEND_URL}/api/submissions/strats")
+    assert_status 400 "${STATUS}" "direct request ${attempt}" "${WORK_DIR}/direct-rate-limit.json"
+done
+for forged_address in 203.0.113.20 203.0.113.30; do
+    STATUS=$(curl -sS -o "${WORK_DIR}/direct-rate-limit.json" -w '%{http_code}' \
+        -H 'Content-Type: application/json' -H "X-Forwarded-For: ${forged_address}" \
+        -d '{}' "${BACKEND_URL}/api/submissions/strats")
+    assert_status 429 "${STATUS}" "forged direct address ${forged_address}" "${WORK_DIR}/direct-rate-limit.json"
+done
 
 printf '%s\n' 'Checking optional Tunnel and development service selection...'
 grep -qx 'cloudflared' < <(compose --profile tunnel config --services) \

@@ -65,7 +65,7 @@ Production with Cloudflare Tunnel:
 docker compose --env-file .env.production -f docker-compose.production.yaml --profile tunnel up --build -d --wait
 ```
 
-See [the production operations guide](docs/PRODUCTION.md) for VPS and Cloudflare setup, environment values, local smoke testing, SSH administration, backups, restores, updates, rollback, troubleshooting, and the acceptance checklist. Run `deployment/scripts/production-test.sh` for the automated cold-start and persistence test.
+See [the production operations guide](docs/PRODUCTION.md) for VPS and Cloudflare setup, environment values, local smoke testing, SSH administration, backups, restores, updates, rollback, dependency security, and the acceptance checklist. Run `deployment/scripts/production-test.sh` for the automated cold-start, persistence, submission/moderation, request-limit, and proxy tests. A Tunnel-based restore uses `restore.sh --archive BACKUP.tar.gz --yes --tunnel`; omit `--tunnel` for non-Tunnel installations.
 
 ## Environment variables and admin authentication
 
@@ -174,6 +174,8 @@ The browser suites start isolated Vite servers and mock API responses. CI runs b
 - `Front/Mapify-pwa/docs/CONSTRUCTOR.md` — frontend schema, scaling, drafts, submission/moderation, and offline-media limitation
 
 ## Constructor API documentation
+
+Public strategy/category submission bodies are limited to 512 KiB, with `413 Payload Too Large` above that limit. Strategy submissions accept at most 64 category IDs and 64 operator IDs; larger arrays return `400 Bad Request` before relation processing. Existing sketch validation and per-IP submission rate limits also apply.
 
 - `Back/MapifyBackend/API_DOCUMENTATION.md` — complete HTTP contracts
 - `Back/MapifyBackend/docs/SKETCH_SCHEMA_V1.md` — typed sketch JSON, pixel coordinates, and limits

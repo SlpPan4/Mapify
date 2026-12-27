@@ -12,7 +12,7 @@ fail() {
 }
 
 assert_file_contains() {
-    grep -q "$2" "$1" || fail "$1 does not contain $2"
+    grep -q -- "$2" "$1" || fail "$1 does not contain $2"
 }
 
 mkdir -p "${WORK_DIR}/data/media/layouts" "${WORK_DIR}/backups" "${WORK_DIR}/fake-bin"
@@ -100,5 +100,25 @@ cmp "${WORK_DIR}/verify-backup/database.db" "${RESTORE_DIR}/database.db"
 cmp "${WORK_DIR}/verify-backup/media/layouts/layout.png" "${RESTORE_DIR}/media/layouts/layout.png"
 assert_file_contains "${FAKE_DOCKER_LOG}" 'stop gateway backend'
 assert_file_contains "${FAKE_DOCKER_LOG}" 'up -d backend gateway'
+if grep -q -- '--profile tunnel' "${FAKE_DOCKER_LOG}"; then
+    fail "non-Tunnel restore enabled the Tunnel profile"
+fi
+
+printf '%s\n' 'Testing full-stack restart after a Tunnel-based restore...'
+TUNNEL_RESTORE_DIR="${WORK_DIR}/restored-tunnel-data"
+mkdir "${TUNNEL_RESTORE_DIR}"
+sed -i "s|^MAPIFY_DATA_DIR=.*|MAPIFY_DATA_DIR=${TUNNEL_RESTORE_DIR}|" "${WORK_DIR}/production.env"
+: >"${FAKE_DOCKER_LOG}"
+"${ROOT_DIR}/deployment/scripts/restore.sh" --archive "${ARCHIVE}" --yes --tunnel
+cmp "${WORK_DIR}/verify-backup/database.db" "${TUNNEL_RESTORE_DIR}/database.db"
+cmp "${WORK_DIR}/verify-backup/media/layouts/layout.png" "${TUNNEL_RESTORE_DIR}/media/layouts/layout.png"
+assert_file_contains "${FAKE_DOCKER_LOG}" 'stop gateway backend'
+assert_file_contains "${FAKE_DOCKER_LOG}" '--profile tunnel up -d'
+
+printf '%s\n' 'Checking preservation of the original request protocol in Caddy...'
+CADDYFILE="${ROOT_DIR}/Front/Mapify-pwa/Caddyfile"
+assert_file_contains "${CADDYFILE}" 'map {http.request.header.X-Forwarded-Proto} {original_protocol}'
+assert_file_contains "${CADDYFILE}" 'default {http.request.scheme}'
+assert_file_contains "${CADDYFILE}" 'header_up X-Forwarded-Proto {original_protocol}'
 
 printf '%s\n' 'All deployment script tests passed with temporary fixtures.'

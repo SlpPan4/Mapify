@@ -63,7 +63,7 @@ This uses the real production images without a domain, VPS, Cloudflare credentia
 
 Stop it with `docker compose --env-file .env.production.local -f docker-compose.production.yaml down`. This preserves `.local/production-data`; do not use `down -v` or delete that directory unless the test data is intentionally disposable.
 
-The complete automated test creates its own empty temporary directory, builds both images, rejects a development key, checks the PWA/API, verifies database and media persistence across restart, and removes its test containers:
+The complete automated test creates its own empty temporary directory, builds both images, rejects a development key, checks the PWA/API, verifies database and media persistence across restart, completes a submit–pending–approve–public workflow, verifies request limits and proxy rate-limit partitions, and removes its test containers after success or failure:
 
 ```bash
 deployment/scripts/production-test.sh
@@ -128,6 +128,18 @@ Optional variables:
 
 Demo seeding is explicitly disabled in production. Reference maps/operators and default media still initialize. Existing data is never deleted or reset by a deployment.
 
+## Public submission cost limits
+
+Public strategy and category submission bodies are limited to 512 KiB (524,288 bytes) at the application endpoint. Kestrel rejects larger bodies with `413 Payload Too Large` before JSON deserialization. The size accommodates the existing 256 KiB serialized sketch limit, normal strategy fields and relation IDs, and limited JSON overhead. An exactly 512 KiB valid request remains accepted.
+
+Strategy submissions accept at most 64 category IDs and 64 operator IDs, including duplicates. Excess entries return `400 Bad Request` before deduplication or relation database queries. Existing field, sketch, side, and per-IP rate-limit validation remains in place. The production integration test exercises the exact byte boundary, both oversize endpoints, both relation caps, and independent client/forged-header behavior through the real containers.
+
+## Frontend dependency security
+
+The lockfiles resolve Vite 8.4.6 and patched Vue/build-tool dependencies. The PWA keeps `vite-plugin-pwa` 2.0.0 and uses a targeted Workbox override for `glob` 14.0.9, whose dependency resolves patched `minimatch` versions. This avoids npm's proposed breaking plugin downgrade. The PWA production image serves static compiled files; Vite and Workbox are build tooling. The admin Vite server runs locally on the administrator's computer, so its development-server patches are operationally required.
+
+After dependency updates, run `npm audit` and `npm audit --omit=dev` in both frontend application directories. The current lockfiles report zero findings in all four checks. Re-run the normal unit, browser, lint/type-check, and production-build suites after updates.
+
 ## Cloudflare Tunnel and domain
 
 Add the domain to Cloudflare and follow its nameserver instructions. In Cloudflare Zero Trust, create a Tunnel and choose the Docker connector. Copy the generated token into `TUNNEL_TOKEN` in `.env.production`; do not commit it.
@@ -156,7 +168,11 @@ Check `docker compose ... ps`, tunnel status in Cloudflare, and `https://your-do
 
 ## Trusted proxy and network exposure
 
-Caddy has the fixed Docker address configured by `MAPIFY_GATEWAY_IP`. For tunnel traffic, Caddy forwards Cloudflare's validated `CF-Connecting-IP` value as the client address. The backend accepts `X-Forwarded-For` and `X-Forwarded-Proto` only from that gateway address. This preserves the client IP used to partition submission rate limits and preserves the original protocol. Direct requests with forged forwarding headers do not get separate rate-limit partitions.
+Caddy has the fixed Docker address configured by `MAPIFY_GATEWAY_IP`. For tunnel traffic, Caddy forwards Cloudflare's validated `CF-Connecting-IP` value as the client address. The backend accepts `X-Forwarded-For` and `X-Forwarded-Proto` only from that gateway address. This preserves the client IP used to partition submission rate limits. Direct requests with forged forwarding headers do not get separate rate-limit partitions.
+
+Caddy's reverse proxy normally replaces `X-Forwarded-Proto` with the scheme of its own incoming connection, which is HTTP from `cloudflared`. The API route therefore maps a validated incoming `http` or `https` value through unchanged instead of allowing that default replacement. Requests without that header, including local production smoke tests, use their own incoming scheme (`http`). No HTTPS redirect or absolute-link requirement is introduced. The backend continues to trust only the fixed gateway; broad proxy networks and unconditional forwarded-header trust are not enabled.
+
+The local production test validates the Caddy configuration and backend trusted/untrusted protocol handling, but it cannot validate Cloudflare's actual header injection without the owner's Tunnel and public hostname. Confirm public HTTPS behavior in the manual acceptance checklist after Cloudflare setup.
 
 This trust model depends on the backend remaining inaccessible from the internet. Its host port is loopback-only for SSH administration, and only Caddy is on the expected proxy path. Do not publish the backend on `0.0.0.0`, add broad trusted networks, or bypass Caddy.
 
@@ -250,10 +266,12 @@ docker compose --env-file .env.production -f docker-compose.production.yaml down
 sudo mv /srv/mapify/data "/srv/mapify/data.before-restore-$(date -u +%Y%m%dT%H%M%SZ)"
 sudo install -d -o 1654 -g 1654 -m 750 /srv/mapify/data
 sudo env MAPIFY_ENV_FILE=/srv/mapify/app/.env.production \
-  deployment/scripts/restore.sh --archive /path/to/mapify-backup.tar.gz --yes
+  deployment/scripts/restore.sh --archive /path/to/mapify-backup.tar.gz --yes --tunnel
 ```
 
-The script stops gateway/backend, checks archive paths, restores database and media together, applies non-root ownership when run as root, and starts the services. If extraction or copying fails, inspect the partial target and services before retrying; the script intentionally will not overwrite that target automatically.
+The `--tunnel` flag makes the script restart the selected full stack, including `cloudflared`, after the preceding `down`. For a local or otherwise non-Tunnel installation, omit `--tunnel`; the script starts only `backend` and `gateway` and requires no Tunnel credentials. The same selected startup mode runs from the exit trap after a post-stop error.
+
+The script stops gateway/backend, checks archive paths, requires explicit `--yes` confirmation, refuses a nonempty target, restores database and media together, applies non-root ownership when run as root, and starts the selected services. If extraction or copying fails, inspect the partial target and services before retrying; the script intentionally will not overwrite that target automatically.
 
 Verify the restored installation:
 
@@ -296,6 +314,8 @@ Do not routinely restore data for a failed frontend or container build.
 - [ ] Compiled JavaScript, CSS, images, fonts, and service-worker assets load.
 - [ ] PWA installation and an update/reload work on supported browsers.
 - [ ] Submission limits are separate for different client IPs and forged direct headers do not bypass them.
+- [ ] Oversized public submissions return 413 and excessive relation IDs return a validation error.
+- [ ] Cloudflare Tunnel preserves the original HTTPS protocol through Caddy to the backend.
 - [ ] All selected services recover after a VPS reboot.
 - [ ] Backup creation produces a private archive containing SQLite and all media.
 - [ ] A test restore on empty temporary/server storage passes API and asset verification.

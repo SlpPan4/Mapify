@@ -6,6 +6,7 @@ MAPIFY_ENV_FILE=${MAPIFY_ENV_FILE:-"${ROOT_DIR}/.env.production"}
 MAPIFY_COMPOSE_FILE=${MAPIFY_COMPOSE_FILE:-"${ROOT_DIR}/docker-compose.production.yaml"}
 ARCHIVE=""
 CONFIRMED=0
+TUNNEL_MODE=0
 
 fail() {
     printf 'Restore failed: %s\n' "$*" >&2
@@ -23,8 +24,12 @@ while (( $# > 0 )); do
             CONFIRMED=1
             shift
             ;;
+        --tunnel)
+            TUNNEL_MODE=1
+            shift
+            ;;
         *)
-            fail "usage: restore.sh --archive BACKUP.tar.gz --yes"
+            fail "usage: restore.sh --archive BACKUP.tar.gz --yes [--tunnel]"
             ;;
     esac
 done
@@ -56,6 +61,14 @@ compose() {
     "${command[@]}" "$@"
 }
 
+restart_services() {
+    if (( TUNNEL_MODE == 1 )); then
+        compose --profile tunnel up -d
+    else
+        compose up -d backend gateway
+    fi
+}
+
 umask 077
 STAGING_DIR=$(mktemp -d "${TMPDIR:-/tmp}/mapify-restore.XXXXXX")
 STOP_ATTEMPTED=0
@@ -63,7 +76,7 @@ cleanup() {
     status=$?
     rm -r -- "${STAGING_DIR}"
     if (( STOP_ATTEMPTED == 1 )); then
-        compose up -d backend gateway || status=$?
+        restart_services || status=$?
     fi
     exit "${status}"
 }
