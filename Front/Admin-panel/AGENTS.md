@@ -49,6 +49,8 @@ npm run test:e2e
 
 Playwright starts its own Vite server on port 5174 and mocks backend responses. Run the unit tests, production build, and browser suite before committing changes to these flows. CI runs all three. Test reports/results, dependencies, builds, environment files, and runtime media must not be committed.
 
+Keep the locked Vite development server patched because production administration runs it on the administrator's computer. Verify dependency updates with `npm audit` and `npm audit --omit=dev`; both currently report zero findings.
+
 ## API and authentication
 
 All HTTP calls belong in `src/api/*.js`, not directly in components. `client.js` uses `VITE_API_BASE_URL` (development default `http://localhost:5000/`) and attaches `X-Api-Key` from `VITE_API_KEY` to JSON and multipart requests. Relative asset URLs resolve against the configured backend origin. Reusable components must not hardcode localhost.
