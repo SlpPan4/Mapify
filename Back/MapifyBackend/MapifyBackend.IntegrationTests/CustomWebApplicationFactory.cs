@@ -22,6 +22,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
     private readonly string? _trustedProxy;
     private readonly string? _adminApiKey;
     private readonly string _environment;
+    private readonly bool _captureRequestProtocol;
 
     public string DatabasePath => _dbFilePath;
     public string MediaRoot => $"{_dbFilePath}.media";
@@ -36,7 +37,8 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
         string? remoteIpAddress = null,
         string? trustedProxy = null,
         string? adminApiKey = TestAdminKey,
-        string environment = "Development")
+        string environment = "Development",
+        bool captureRequestProtocol = false)
     {
         _dbFilePath = Path.Combine(Path.GetTempPath(), $"mapify_test_{Guid.NewGuid()}.db");
         _includeDemo = includeDemo;
@@ -44,6 +46,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
         _trustedProxy = trustedProxy;
         _adminApiKey = adminApiKey;
         _environment = environment;
+        _captureRequestProtocol = captureRequestProtocol;
         _mediaMaxFileBytes = mediaMaxFileBytes;
         _mediaMaxWidth = mediaMaxWidth;
         _mediaMaxHeight = mediaMaxHeight;
@@ -83,6 +86,9 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             if (_remoteIpAddress is not null)
                 services.Insert(0, ServiceDescriptor.Singleton<IStartupFilter>(
                     new RemoteAddressStartupFilter(IPAddress.Parse(_remoteIpAddress))));
+            if (_captureRequestProtocol)
+                services.Insert(0, ServiceDescriptor.Singleton<IStartupFilter>(
+                    new RequestProtocolStartupFilter()));
         });
     }
 
@@ -93,6 +99,23 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             app.Use(async (context, nextRequest) =>
             {
                 context.Connection.RemoteIpAddress = remoteAddress;
+                await nextRequest();
+            });
+            next(app);
+        };
+    }
+
+    private sealed class RequestProtocolStartupFilter : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use(async (context, nextRequest) =>
+            {
+                context.Response.OnStarting(() =>
+                {
+                    context.Response.Headers["X-Test-Request-Protocol"] = context.Request.Scheme;
+                    return Task.CompletedTask;
+                });
                 await nextRequest();
             });
             next(app);

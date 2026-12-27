@@ -57,6 +57,34 @@ public class ForwardedHeadersTests
     }
 
     [Fact]
+    public async Task TrustedProxy_ForwardedProtocolUpdatesRequestScheme()
+    {
+        using var factory = new CustomWebApplicationFactory(
+            remoteIpAddress: "192.0.2.10",
+            trustedProxy: "192.0.2.10",
+            captureRequestProtocol: true);
+        using var client = factory.CreateClient();
+
+        using var response = await SubmitFrom(client, "198.51.100.10", "https");
+
+        Assert.Equal("https", Assert.Single(response.Headers.GetValues("X-Test-Request-Protocol")));
+    }
+
+    [Fact]
+    public async Task DirectUntrustedRequest_IgnoresForwardedProtocol()
+    {
+        using var factory = new CustomWebApplicationFactory(
+            remoteIpAddress: "192.0.2.10",
+            trustedProxy: "192.0.2.20",
+            captureRequestProtocol: true);
+        using var client = factory.CreateClient();
+
+        using var response = await SubmitFrom(client, "198.51.100.10", "https");
+
+        Assert.Equal("http", Assert.Single(response.Headers.GetValues("X-Test-Request-Protocol")));
+    }
+
+    [Fact]
     public async Task DirectUntrustedRequest_CannotBypassRateLimitWithForgedHeaders()
     {
         using var factory = new CustomWebApplicationFactory(

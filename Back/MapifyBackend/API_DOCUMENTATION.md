@@ -1,6 +1,6 @@
 # Mapify Backend API Documentation
 
-Updated: 2026-12-22
+Updated: 2026-12-27
 
 Constructor contracts: [sketch schema v1](docs/SKETCH_SCHEMA_V1.md), [media and default assets](docs/MEDIA.md), and [SQLite migrations](docs/MIGRATIONS.md).
 
@@ -40,6 +40,7 @@ Admin routes and all mutating requests are protected by an API key, sent in the 
 - Public frontend submission endpoints should use `/api/submissions/...`, not the direct `/api/strats` or `/api/categories` create endpoints.
 - Every new strategy and strategy submission requires `side: "Attack"` or `"Defense"`. Missing, lowercase, or otherwise invalid values return `400`; the server never defaults a new record to Attack.
 - Selected `categoryIds` and `operatorIds` must match the submitted/stored strategy side. Sketch operators are independent visual elements and may belong to either side.
+- Public strategy and category submission bodies are limited to 512 KiB (524,288 bytes). Larger requests return `413 Payload Too Large` before JSON deserialization. Public strategy submissions accept at most 64 category IDs and 64 operator IDs; larger arrays return `400 Bad Request` before relation lookups.
 
 ## Data Shapes
 
@@ -1507,6 +1508,8 @@ These endpoints store user-provided content in pending tables. Approved content 
 
 The two public POST endpoints are rate limited per client IP (fixed window, shared across both endpoints): over-limit requests are rejected with `429 Too Many Requests` (empty body). Limits are configured via `RateLimiting:Submissions` (`PermitLimit`, `WindowSeconds`; default 10 requests per 60 seconds).
 
+Both public POST endpoints also have a 512 KiB request-body limit. This accommodates the 256 KiB serialized sketch limit, normal strategy fields and relation IDs, and bounded JSON overhead without allowing deserialization of general-limit-sized public requests. An exactly 512 KiB valid request is accepted; a larger body receives `413 Payload Too Large`. Strategy relation arrays are each limited to 64 entries, including duplicates; validation runs before deduplication and database relation processing.
+
 ### Submit Strat For Approval
 
 `POST /api/submissions/strats`
@@ -1527,7 +1530,7 @@ Request:
 }
 ```
 
-`side`, `name`, `videoUrl`, and `mapId` are required. `bombsiteId` is optional; when provided, it must belong to the submitted map. Selected categories and filter operators must match the submitted side. `sketch` is an optional typed object validated against the submitted map; see [Sketch schema v1](docs/SKETCH_SCHEMA_V1.md).
+`side`, `name`, `videoUrl`, and `mapId` are required. `bombsiteId` is optional; when provided, it must belong to the submitted map. Selected categories and filter operators must match the submitted side. `categoryIds` and `operatorIds` each accept at most 64 entries. `sketch` is an optional typed object validated against the submitted map; see [Sketch schema v1](docs/SKETCH_SCHEMA_V1.md).
 
 Response `201 Created`:
 
