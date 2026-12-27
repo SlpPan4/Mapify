@@ -18,6 +18,8 @@ cleanup() {
     status=$?
     if [[ -f ${ENV_FILE} ]]; then
         compose down --remove-orphans >/dev/null 2>&1 || true
+        compose run --rm --no-deps --user root --entrypoint chown backend \
+            -R "$(id -u):$(id -g)" //app/data >/dev/null 2>&1 || true
     fi
     rm -r -- "${WORK_DIR}"
     exit "${status}"
