@@ -24,8 +24,17 @@ cleanup() {
 }
 trap cleanup EXIT
 
+report_error() {
+    local status=$?
+    printf '::error file=deployment/scripts/production-test.sh,line=%s::Command failed with exit code %s: %s\n' \
+        "${BASH_LINENO[0]}" "${status}" "${BASH_COMMAND}" >&2
+    return "${status}"
+}
+trap report_error ERR
+
 fail() {
-    printf 'Production test failed: %s\n' "$*" >&2
+    printf '::error file=deployment/scripts/production-test.sh,line=%s::%s\n' \
+        "${BASH_LINENO[0]}" "$*" >&2
     exit 1
 }
 
