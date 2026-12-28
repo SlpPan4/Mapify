@@ -11,8 +11,10 @@ public class StratDetail
 {
     public int Id { get; set; }
     public string Name { get; set; } = null!;
-    public string VideoUrl { get; set; } = null!;
+    public string? VideoUrl { get; set; }
     public string? Description { get; set; }
+    public double? StartSec { get; set; }
+    public double? EndSec { get; set; }
     public Map Map { get; set; } = null!;
     public Bombsite? Bombsite { get; set; }
     public Side? Side { get; set; }

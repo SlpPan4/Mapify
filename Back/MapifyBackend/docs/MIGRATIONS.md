@@ -30,6 +30,7 @@ A failure rolls back database changes and fails startup. Initialization never de
 | 2 | `add_explicit_strategy_sides` | Adds nullable side columns and backfills only legacy rows whose relations unanimously identify a side. |
 | 3 | `add_media_assets_and_map_layouts` | Adds media metadata, operator asset references, and versioned map layouts. |
 | 4 | `add_versioned_strategy_sketches` | Adds nullable sketch JSON text columns to strategies and pending submissions. |
+| 5 | `add_strategy_video_timecodes` | Adds nullable `start_sec` and `end_sec` columns to strategies and pending submissions. |
 
 Migration 1 checks for existing columns, so a legacy database that already has `bombsite_id` but no `schema_migrations` initializes without duplicate-column errors. Other steps also use existence checks where an existing installation may already contain the structure.
 
@@ -54,7 +55,7 @@ Run from `Back/MapifyBackend`:
 dotnet test MapifyBackend.sln -c Release
 ```
 
-The migration tests cover empty databases, databases with and without bombsite columns, repeated initialization, side backfill behavior, existing-row preservation, and fresh-versus-upgraded final schemas.
+The migration tests cover empty databases, databases with and without bombsite columns, repeated initialization, side backfill behavior, existing-row preservation, and fresh-versus-upgraded final schemas. Migration 5 coverage also upgrades a pre-5 database, verifies that existing public and pending rows retain their data with null timecodes, and checks the four nullable range columns on fresh and upgraded databases.
 
 ## Backup and relocation
 

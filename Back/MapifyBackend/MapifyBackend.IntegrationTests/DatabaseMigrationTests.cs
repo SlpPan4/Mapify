@@ -20,12 +20,12 @@ public class DatabaseMigrationTests : IDisposable
     {
         DatabaseInitializer.EnsureDatabaseCreated(ConnectionString, includeDemo: false);
 
-        Assert.Equal([1, 2, 3, 4], await AppliedVersions());
+        Assert.Equal([1, 2, 3, 4, 5], await AppliedVersions());
         Assert.Equal(
-            ["id", "name", "video_url", "map_id", "description", "bombsite_id", "side", "sketch_json"],
+            ["id", "name", "video_url", "map_id", "description", "bombsite_id", "side", "sketch_json", "start_sec", "end_sec"],
             await Columns("strats"));
         Assert.Equal(
-            ["id", "name", "video_url", "map_id", "description", "bombsite_id", "side", "sketch_json", "submitted_at"],
+            ["id", "name", "video_url", "map_id", "description", "bombsite_id", "side", "sketch_json", "start_sec", "end_sec", "submitted_at"],
             await Columns("pending_strat_submissions"));
     }
 
@@ -35,7 +35,7 @@ public class DatabaseMigrationTests : IDisposable
         CreateLegacyDatabase(removeBombsiteColumns: false);
         DatabaseInitializer.EnsureDatabaseCreated(ConnectionString, includeDemo: false);
 
-        Assert.Equal([1, 2, 3, 4], await AppliedVersions());
+        Assert.Equal([1, 2, 3, 4, 5], await AppliedVersions());
         Assert.Equal(1, await Scalar<int>(
             "SELECT COUNT(*) FROM pragma_table_info('strats') WHERE name = 'bombsite_id'"));
         Assert.Equal(1, await Scalar<int>(
@@ -48,7 +48,7 @@ public class DatabaseMigrationTests : IDisposable
         CreateLegacyDatabase(removeBombsiteColumns: true);
         DatabaseInitializer.EnsureDatabaseCreated(ConnectionString, includeDemo: false);
 
-        Assert.Equal([1, 2, 3, 4], await AppliedVersions());
+        Assert.Equal([1, 2, 3, 4, 5], await AppliedVersions());
         Assert.Contains("bombsite_id", await Columns("strats"));
         Assert.Contains("bombsite_id", await Columns("pending_strat_submissions"));
     }
@@ -62,7 +62,7 @@ public class DatabaseMigrationTests : IDisposable
 
         DatabaseInitializer.EnsureDatabaseCreated(ConnectionString, includeDemo: false);
 
-        Assert.Equal([1, 2, 3, 4], await AppliedVersions());
+        Assert.Equal([1, 2, 3, 4, 5], await AppliedVersions());
         Assert.Equal(firstAppliedAt, await Scalar<DateTime>(
             "SELECT applied_at FROM schema_migrations WHERE version = 1"));
     }
@@ -87,6 +87,43 @@ public class DatabaseMigrationTests : IDisposable
             "SELECT name FROM strats WHERE id = 42"));
         Assert.Equal("Keep me", await Scalar<string>(
             "SELECT description FROM strats WHERE id = 42"));
+        Assert.Null(await Scalar<double?>("SELECT start_sec FROM strats WHERE id = 42"));
+        Assert.Null(await Scalar<double?>("SELECT end_sec FROM strats WHERE id = 42"));
+    }
+
+    [Fact]
+    public async Task Version4Database_UpgradeAddsNullTimecodesAndPreservesPendingRows()
+    {
+        CreateLegacyDatabase(removeBombsiteColumns: false);
+        await using (var db = OpenConnection())
+        {
+            await db.ExecuteAsync(
+                """
+                CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL);
+                INSERT INTO schema_migrations (version, name, applied_at) VALUES
+                    (1, 'add_bombsite_columns', CURRENT_TIMESTAMP),
+                    (2, 'add_explicit_strategy_sides', CURRENT_TIMESTAMP),
+                    (3, 'add_media_assets_and_map_layouts', CURRENT_TIMESTAMP),
+                    (4, 'add_versioned_strategy_sketches', CURRENT_TIMESTAMP);
+                INSERT INTO maps (id, name) VALUES (1, 'Oregon');
+                INSERT INTO strats (id, name, video_url, map_id, description)
+                VALUES (42, 'Existing strategy', 'https://example.com/shared', 1, 'Keep me');
+                INSERT INTO pending_strat_submissions (id, name, video_url, map_id, description)
+                VALUES (7, 'Existing pending', '', 1, 'Keep pending');
+                """);
+        }
+
+        DatabaseInitializer.EnsureDatabaseCreated(ConnectionString, includeDemo: false);
+        DatabaseInitializer.EnsureDatabaseCreated(ConnectionString, includeDemo: false);
+
+        Assert.Equal([1, 2, 3, 4, 5], await AppliedVersions());
+        Assert.Equal("Existing strategy", await Scalar<string>("SELECT name FROM strats WHERE id = 42"));
+        Assert.Equal("https://example.com/shared", await Scalar<string>("SELECT video_url FROM strats WHERE id = 42"));
+        Assert.Equal("Keep pending", await Scalar<string>("SELECT description FROM pending_strat_submissions WHERE id = 7"));
+        Assert.Equal(0, await Scalar<int>(
+            "SELECT COUNT(*) FROM strats WHERE id = 42 AND (start_sec IS NOT NULL OR end_sec IS NOT NULL)"));
+        Assert.Equal(0, await Scalar<int>(
+            "SELECT COUNT(*) FROM pending_strat_submissions WHERE id = 7 AND (start_sec IS NOT NULL OR end_sec IS NOT NULL)"));
     }
 
     [Fact]
@@ -146,6 +183,10 @@ public class DatabaseMigrationTests : IDisposable
                 .Replace("    bombsite_id INT NULL,\n", string.Empty)
                 .Replace(",\n    FOREIGN KEY (bombsite_id) REFERENCES bombsites(id)", string.Empty);
         }
+
+        script = script
+            .Replace("    start_sec REAL NULL,\n", string.Empty)
+            .Replace("    end_sec REAL NULL,\n", string.Empty);
 
         using var db = OpenConnection();
         db.Execute(script);

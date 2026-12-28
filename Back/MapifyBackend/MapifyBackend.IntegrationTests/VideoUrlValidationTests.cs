@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using MapifyBackend.Utility.Api;
 using MapifyBackend.Utility.DTOs;
 using MapifyBackend.database_files;
@@ -99,10 +100,8 @@ public class VideoUrlValidationTests : ControllerTestsBase
     [Fact]
     public async Task PatchWithoutUrl_KeepsPartialUpdateWorking()
     {
-        var response = await Client.PatchAsJsonAsync("/api/strats/1", new StratPatchRequest
-        {
-            Description = "URL omitted"
-        });
+        using var content = new StringContent("""{"description":"URL omitted"}""", Encoding.UTF8, "application/json");
+        var response = await Client.PatchAsync("/api/strats/1", content);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }

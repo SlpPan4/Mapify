@@ -97,6 +97,8 @@ MapifyBackend.IntegrationTests/
 ├── OperatorManagementTests.cs              # Operator CRUD, usage guards, API key
 ├── StratsControllerTests.cs
 ├── VideoUrlValidationTests.cs              # Valid/invalid URLs on every strat mutation, no DB writes
+├── StrategyVideoTimecodeTests.cs           # Shared-link ranges, mutation validation, approval persistence
+├── OptionalVideoTests.cs                   # Null-video normalization, content invariant, approval guards
 ├── SubmissionsControllerTests.cs
 ├── SubmissionsRateLimitTests.cs           # Rate-limit policy coverage (429)
 ├── ForwardedHeadersTests.cs               # Trusted gateway, client partitions, and forged-header rejection

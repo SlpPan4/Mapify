@@ -7,9 +7,11 @@ public class StratSubmission
 {
     public int Id { get; set; }
     public string Name { get; set; } = null!;
-    public string VideoUrl { get; set; } = null!;
+    public string? VideoUrl { get; set; }
     public int MapId { get; set; }
     public string? Description { get; set; }
+    public double? StartSec { get; set; }
+    public double? EndSec { get; set; }
     public int? BombsiteId { get; set; }
     public Side? Side { get; set; }
     public SketchDocument? Sketch { get; set; }
@@ -23,7 +25,7 @@ public class StratSubmission
 
     public StratSubmission(
         string name,
-        string videoUrl,
+        string? videoUrl,
         int mapId,
         Side side,
         string? description,
