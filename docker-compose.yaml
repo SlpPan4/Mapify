@@ -80,6 +80,7 @@ services:
     build:
       context: ./Front
       dockerfile: Mapify-pwa/DOCKERFILE
+      target: development
     environment:
       # The preview server proxies /api to the backend over the compose network.
       - VITE_API_PROXY_TARGET=http://backend:5000

@@ -79,7 +79,7 @@ export default defineConfig({
     },
     proxy: apiProxy,
   },
-  // The Docker image serves the production build via `vite preview`.
+  // The development Docker target uses this preview server; production uses Caddy.
   preview: {
     port: 4173,
     proxy: apiProxy,

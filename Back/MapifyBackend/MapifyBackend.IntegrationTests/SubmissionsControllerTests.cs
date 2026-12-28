@@ -1,9 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
+using MapifyBackend.Controllers;
 using MapifyBackend.database_files;
 using MapifyBackend.Utility.Api;
 using MapifyBackend.Utility.DTOs;
+using Microsoft.AspNetCore.Mvc;
 using Xunit;
 
 namespace MapifyBackend.IntegrationTests;
@@ -21,6 +24,60 @@ public class SubmissionsControllerTests : ControllerTestsBase
         var result = await response.ReadApiResponseAsync<object>();
         Assert.NotNull(result);
         Assert.NotNull(result.Data);
+    }
+
+    [Theory]
+    [InlineData("strats")]
+    [InlineData("categories")]
+    public async Task Submit_BodyAtLimit_ReturnsCreated(string submissionType)
+    {
+        string prefix = submissionType == "strats"
+            ? $"{{\"name\":\"Body limit {Guid.NewGuid()}\",\"videoUrl\":\"https://example.com\",\"mapId\":1,\"side\":\"Attack\",\"categoryIds\":[1],\"operatorIds\":[1],\"padding\":\""
+            : $"{{\"name\":\"Body limit {Guid.NewGuid()}\",\"side\":\"Attack\",\"padding\":\"";
+
+        using var response = await Client.PostAsync($"/api/submissions/{submissionType}",
+            JsonBodyAtSize(prefix, SubmissionLimits.MaxRequestBodyBytes));
+
+        Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public void PublicSubmissionActions_HaveRequestBodyLimit()
+    {
+        foreach (string actionName in new[] { nameof(SubmissionsController.SubmitStrat), nameof(SubmissionsController.SubmitCategory) })
+        {
+            Assert.Single(typeof(SubmissionsController).GetMethod(actionName)!
+                .GetCustomAttributes(typeof(RequestSizeLimitAttribute), false)
+                .Cast<RequestSizeLimitAttribute>());
+        }
+    }
+
+    [Theory]
+    [InlineData("CategoryIds", SubmissionLimits.MaxCategoryIds)]
+    [InlineData("OperatorIds", SubmissionLimits.MaxOperatorIds)]
+    public async Task SubmitStrat_RelationCountAtLimit_ReturnsCreated(string fieldName, int count)
+    {
+        var request = CreateValidStratSubmissionRequest();
+        SetRelationIds(request, fieldName, count);
+
+        using var response = await Client.PostAsJsonAsync("/api/submissions/strats", request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("CategoryIds", SubmissionLimits.MaxCategoryIds + 1)]
+    [InlineData("OperatorIds", SubmissionLimits.MaxOperatorIds + 1)]
+    public async Task SubmitStrat_RelationCountOverLimit_ReturnsBadRequest(string fieldName, int count)
+    {
+        var request = CreateValidStratSubmissionRequest();
+        SetRelationIds(request, fieldName, count);
+
+        using var response = await Client.PostAsJsonAsync("/api/submissions/strats", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
+        Assert.Equal($"{fieldName} must contain at most {count - 1} IDs", result?.Error);
     }
 
     [Fact]
@@ -350,6 +407,24 @@ public class SubmissionsControllerTests : ControllerTestsBase
         var response = await Client.PostAsJsonAsync("/api/submissions/strats", request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    private static StringContent JsonBodyAtSize(string prefix, long size)
+    {
+        const string suffix = "\"}";
+        int paddingLength = checked((int)(size - Encoding.UTF8.GetByteCount(prefix) - Encoding.UTF8.GetByteCount(suffix)));
+        string json = $"{prefix}{new string('x', paddingLength)}{suffix}";
+        Assert.Equal(size, Encoding.UTF8.GetByteCount(json));
+        return new StringContent(json, Encoding.UTF8, "application/json");
+    }
+
+    private static void SetRelationIds(StratSubmissionRequest request, string fieldName, int count)
+    {
+        List<int> ids = Enumerable.Repeat(1, count).ToList();
+        if (fieldName == "CategoryIds")
+            request.CategoryIds = ids;
+        else
+            request.OperatorIds = ids;
     }
 
     private static StratSubmissionRequest CreateValidStratSubmissionRequest()

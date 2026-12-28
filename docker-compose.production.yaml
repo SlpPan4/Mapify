@@ -1,0 +1,85 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  backend:
+    build:
+      context: ./Back/MapifyBackend
+      dockerfile: DOCKERFILE
+      target: runtime
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAPIFY_BACKEND_PORT:-5000}:5000"
+    environment:
+      ASPNETCORE_URLS: http://+:5000
+      ASPNETCORE_ENVIRONMENT: Production
+      AdminApi__Key: ${ADMIN_API_KEY:?Set ADMIN_API_KEY in the production environment file}
+      Seeding__IncludeDemo: "false"
+      Cors__AllowedOrigins__0: ${CORS_PUBLIC_ORIGIN:?Set CORS_PUBLIC_ORIGIN in the production environment file}
+      Cors__AllowedOrigins__1: ${CORS_ADMIN_ORIGIN:-http://localhost:5173}
+      ForwardedHeaders__KnownProxies__0: ${MAPIFY_GATEWAY_IP:-172.30.0.10}
+      ConnectionStrings__Default: Data Source=/app/data/database.db
+      Media__Root: /app/data/media
+      Media__MaxFileBytes: ${MEDIA_MAX_FILE_BYTES:-10485760}
+      Media__MaxWidth: ${MEDIA_MAX_WIDTH:-8192}
+      Media__MaxHeight: ${MEDIA_MAX_HEIGHT:-8192}
+      Media__LayoutCanvasWidth: ${MEDIA_LAYOUT_CANVAS_WIDTH:-1280}
+      Media__LayoutCanvasHeight: ${MEDIA_LAYOUT_CANVAS_HEIGHT:-840}
+    volumes:
+      - ${MAPIFY_DATA_DIR:-./.local/production-data}:/app/data
+    networks:
+      mapify-production:
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/api/strats"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    logging: *default-logging
+
+  gateway:
+    build:
+      context: ./Front
+      dockerfile: Mapify-pwa/DOCKERFILE
+      target: production
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${MAPIFY_HTTP_PORT:-8080}:80"
+    networks:
+      mapify-production:
+        # A fixed gateway address lets the backend trust one proxy, not the whole network.
+        ipv4_address: ${MAPIFY_GATEWAY_IP:-172.30.0.10}
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+    logging: *default-logging
+
+  cloudflared:
+    image: cloudflare/cloudflared:2025.11.1
+    profiles: [tunnel]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      gateway:
+        condition: service_healthy
+    networks:
+      - mapify-production
+    logging: *default-logging
+
+networks:
+  mapify-production:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${MAPIFY_DOCKER_SUBNET:-172.30.0.0/24}

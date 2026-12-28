@@ -49,6 +49,8 @@ npm run test:e2e
 
 Playwright starts its own Vite server on port 5174 and mocks backend responses. Run the unit tests, production build, and browser suite before committing changes to these flows. CI runs all three. Test reports/results, dependencies, builds, environment files, and runtime media must not be committed.
 
+Keep the locked Vite development server patched because production administration runs it on the administrator's computer. Verify dependency updates with `npm audit` and `npm audit --omit=dev`; both currently report zero findings.
+
 ## API and authentication
 
 All HTTP calls belong in `src/api/*.js`, not directly in components. `client.js` uses `VITE_API_BASE_URL` (development default `http://localhost:5000/`) and attaches `X-Api-Key` from `VITE_API_KEY` to JSON and multipart requests. Relative asset URLs resolve against the configured backend origin. Reusable components must not hardcode localhost.
@@ -90,3 +92,5 @@ The reference endpoint supplies only active layout metadata. An older sketch ret
 From the repository root, `docker compose up --build backend admin-panel` starts the API and panel on ports 5000 and 5173. Compose uses `Front` as build context and preserves the repository directory layout under `/app/Front`, so the Vite `@shared` alias resolves identically on the host and in the container. The application directory is mounted for hot reload and its `node_modules` directory is an anonymous volume. `VITE_API_BASE_URL=http://localhost:5000` is intentional because the browser calls the published backend port.
 
 Admin API keys embedded in a Vite bundle are development protection, not user authentication or a secret-management boundary. Never commit `.env`, credentials, uploaded runtime media, or databases.
+
+The production Compose stack intentionally excludes this panel. For production administration, keep it on the administrator's computer, connect through `ssh -N -L 5000:127.0.0.1:5000 user@server`, set `VITE_API_BASE_URL=http://localhost:5000`, and use the exact local origin allowed by `CORS_ADMIN_ORIGIN`. Public production admin hosting is unsupported. See the repository root `docs/PRODUCTION.md`.

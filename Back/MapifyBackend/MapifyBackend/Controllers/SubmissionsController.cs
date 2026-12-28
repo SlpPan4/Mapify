@@ -34,9 +34,11 @@ public class SubmissionsController : ControllerBase
     /// <returns>The ID of the created pending submission with a Location header.</returns>
     [HttpPost("strats")]
     [EnableRateLimiting("submissions")]
+    [RequestSizeLimit(SubmissionLimits.MaxRequestBodyBytes)]
     [ProducesResponseType(StatusCodes.Status201Created, Type = typeof(ApiResponse<object>))]
     [ProducesResponseType(StatusCodes.Status400BadRequest, Type = typeof(ApiResponse<object>))]
     [ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(ApiResponse<object>))]
+    [ProducesResponseType(StatusCodes.Status413RequestEntityTooLarge)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> SubmitStrat([FromBody] StratSubmissionRequest request)
     {
@@ -67,8 +69,10 @@ public class SubmissionsController : ControllerBase
     /// <returns>The ID of the created pending submission with a Location header.</returns>
     [HttpPost("categories")]
     [EnableRateLimiting("submissions")]
+    [RequestSizeLimit(SubmissionLimits.MaxRequestBodyBytes)]
     [ProducesResponseType(StatusCodes.Status201Created, Type = typeof(ApiResponse<object>))]
     [ProducesResponseType(StatusCodes.Status400BadRequest, Type = typeof(ApiResponse<object>))]
+    [ProducesResponseType(StatusCodes.Status413RequestEntityTooLarge)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> SubmitCategory([FromBody] CategorySubmissionRequest request)
     {

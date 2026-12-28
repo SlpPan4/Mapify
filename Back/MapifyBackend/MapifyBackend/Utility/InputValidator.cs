@@ -1,3 +1,4 @@
+using MapifyBackend.Utility.Api;
 using MapifyBackend.Utility.DTOs;
 
 namespace MapifyBackend.Utility;
@@ -147,11 +148,20 @@ public static class InputValidator
         if (request.Description is { Length: > 1000 })
             throw new ValidationException("Description must be less than 1000 characters");
 
+        ValidateSubmissionRelationCount(request.CategoryIds, "CategoryIds", SubmissionLimits.MaxCategoryIds);
+        ValidateSubmissionRelationCount(request.OperatorIds, "OperatorIds", SubmissionLimits.MaxOperatorIds);
+
         if (request.CategoryIds.Any(id => id <= 0))
             throw new ValidationException("CategoryIds must contain only positive IDs");
 
         if (request.OperatorIds.Any(id => id <= 0))
             throw new ValidationException("OperatorIds must contain only positive IDs");
+    }
+
+    private static void ValidateSubmissionRelationCount(IReadOnlyCollection<int> ids, string fieldName, int maximum)
+    {
+        if (ids.Count > maximum)
+            throw new ValidationException($"{fieldName} must contain at most {maximum} IDs");
     }
 
     public static void ValidateCategorySubmissionRequest(CategorySubmissionRequest request)

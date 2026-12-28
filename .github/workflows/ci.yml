@@ -8,6 +8,10 @@ on:
       - 'Front/Admin-panel/**'
       - 'Front/Mapify-pwa/**'
       - 'Front/shared/**'
+      - 'deployment/**'
+      - 'docker-compose*.yaml'
+      - '.env.example'
+      - 'production.env.example'
       - '.github/workflows/ci.yml'
   pull_request:
     paths:
@@ -15,6 +19,10 @@ on:
       - 'Front/Admin-panel/**'
       - 'Front/Mapify-pwa/**'
       - 'Front/shared/**'
+      - 'deployment/**'
+      - 'docker-compose*.yaml'
+      - '.env.example'
+      - 'production.env.example'
       - '.github/workflows/ci.yml'
 
 jobs:
@@ -121,3 +129,24 @@ jobs:
           name: playwright-traces
           path: Front/Mapify-pwa/test-results
           retention-days: 7
+
+  production:
+    name: Production deployment (build + smoke + persistence)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ShellCheck
+        run: sudo apt-get update && sudo apt-get install --yes shellcheck
+
+      - name: Validate deployment scripts
+        run: |
+          bash -n deployment/scripts/*.sh deployment/tests/*.sh
+          shellcheck deployment/scripts/*.sh deployment/tests/*.sh
+
+      - name: Test backup and restore with temporary fixtures
+        run: deployment/tests/test-deployment-scripts.sh
+
+      - name: Test production deployment
+        run: deployment/scripts/production-test.sh

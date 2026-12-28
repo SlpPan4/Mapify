@@ -47,6 +47,26 @@ docker compose --profile test run --rm backend-tests
 
 The backend image build also runs tests and fails when they fail.
 
+## Production beta
+
+Production uses a separate Compose file with a Caddy gateway serving the compiled PWA and proxying the API. The backend and gateway host ports bind to loopback, SQLite and media share a configurable persistent directory, and Cloudflare Tunnel is optional. The admin panel runs locally over an SSH tunnel; the unfinished Telegram and Discord bots and all bot tokens are excluded from production.
+
+Local production smoke test:
+
+```bash
+cp production.env.example .env.production.local
+# Set a strong key, http://127.0.0.1:8080 as the public origin, and local data paths.
+docker compose --env-file .env.production.local -f docker-compose.production.yaml up --build -d --wait
+```
+
+Production with Cloudflare Tunnel:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.production.yaml --profile tunnel up --build -d --wait
+```
+
+See [the production operations guide](docs/PRODUCTION.md) for VPS and Cloudflare setup, environment values, local smoke testing, SSH administration, backups, restores, updates, rollback, dependency security, and the acceptance checklist. Run `deployment/scripts/production-test.sh` for the automated cold-start, persistence, submission/moderation, request-limit, and proxy tests. A Tunnel-based restore uses `restore.sh --archive BACKUP.tar.gz --yes --tunnel`; omit `--tunnel` for non-Tunnel installations.
+
 ## Environment variables and admin authentication
 
 Admin routes and protected mutations require the `X-Api-Key` header. Compose passes `ADMIN_API_KEY` to the backend as `AdminApi__Key` and to the panel as `VITE_API_KEY`. Restart affected services after changing it.
@@ -125,7 +145,7 @@ The root `.env.example` lists defaults. Existing layouts and sketches retain the
 
 ### Backup and relocation
 
-Back up `/app/data` as one unit so SQLite metadata and referenced media remain together. Stop the backend for a straightforward consistent copy, or coordinate a SQLite online backup with the media copy.
+Back up `/app/data` as one unit so SQLite metadata and referenced media remain together. Production uses `deployment/scripts/backup.sh` for a consistent offline copy and `restore.sh` for a confirmed restore into an empty directory; see [the production operations guide](docs/PRODUCTION.md).
 
 To relocate an installation, mount the backed-up directory at `/app/data`, or update `ConnectionStrings__Default` and `Media__Root` together. Restoring only the database does not restore asset content.
 
@@ -155,6 +175,8 @@ The browser suites start isolated Vite servers and mock API responses. CI runs b
 
 ## Constructor API documentation
 
+Public strategy/category submission bodies are limited to 512 KiB, with `413 Payload Too Large` above that limit. Strategy submissions accept at most 64 category IDs and 64 operator IDs; larger arrays return `400 Bad Request` before relation processing. Existing sketch validation and per-IP submission rate limits also apply.
+
 - `Back/MapifyBackend/API_DOCUMENTATION.md` — complete HTTP contracts
 - `Back/MapifyBackend/docs/SKETCH_SCHEMA_V1.md` — typed sketch JSON, pixel coordinates, and limits
 - `Back/MapifyBackend/docs/MEDIA.md` — uploads, asset URLs, defaults, and media storage
@@ -171,7 +193,10 @@ Front/shared/             # Shared schema 1 canvas, coordinate utilities, and No
 Front/Mapify-pwa/         # Public strategy library and PWA
 Front/Discord/            # Discord bot (configured separately)
 Front/Telegram/           # Telegram bot Compose service
-docker-compose.yaml       # Backend, frontends, Telegram bot, and test profile
+docker-compose.yaml       # Development backend, frontends, Telegram bot, and test profile
+docker-compose.production.yaml # Caddy, backend, persistent data, and optional Tunnel
+deployment/               # Production smoke, backup, restore, and fixture tests
+docs/PRODUCTION.md        # Production operations guide
 ```
 
 Component-specific guidance is in the corresponding `AGENTS.md` and application README files.

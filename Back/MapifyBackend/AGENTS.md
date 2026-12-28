@@ -23,7 +23,7 @@ The solution contains the main web project (`MapifyBackend/MapifyBackend.csproj`
 
 ```text
 MapifyBackend/
-├── Program.cs                              # Entry point, DI registration, middleware, admin-key resolution
+├── Program.cs                              # Entry point, DI, trusted proxy, middleware, admin-key resolution
 ├── appsettings.Development.json            # Dev admin key + CORS origins (safe to commit)
 ├── MapifyBackend.csproj                    # Project file and NuGet references
 ├── Controllers/                            # ASP.NET Core API controllers
@@ -67,6 +67,7 @@ MapifyBackend/
     ├── Api/                                # API-level plumbing
     │   ├── ApiKeyAuthMiddleware.cs         # X-Api-Key check for admin/mutating routes
     │   ├── ApiResponse.cs                  # Standard response envelope
+    │   ├── SubmissionLimits.cs             # Public body-size and relation-count limits
     │   └── SubmissionRateLimitOptions.cs   # Rate-limit settings for public submission POSTs
     ├── DataNormalizingHelpers/StringHelper.cs
     ├── DTOs/                               # API request models
@@ -97,12 +98,14 @@ MapifyBackend.IntegrationTests/
 ├── StratsControllerTests.cs
 ├── VideoUrlValidationTests.cs              # Valid/invalid URLs on every strat mutation, no DB writes
 ├── SubmissionsControllerTests.cs
-└── SubmissionsRateLimitTests.cs           # Rate-limit policy coverage (429)
+├── SubmissionsRateLimitTests.cs           # Rate-limit policy coverage (429)
+├── ForwardedHeadersTests.cs               # Trusted gateway, client partitions, and forged-header rejection
+└── ProductionConfigurationTests.cs        # Production key validation and clean startup
 ```
 
 ## Runtime Architecture
 
-1. `Program.cs` builds the web app, registers services, applies the `AppCors` policy (origins from `Cors:AllowedOrigins`), enables rate limiting (`UseRateLimiter`), registers `ApiKeyAuthMiddleware`, and maps controllers.
+1. `Program.cs` builds the web app, registers services, accepts forwarded IP/protocol headers only from `ForwardedHeaders:KnownProxies`, applies the `AppCors` policy (origins from `Cors:AllowedOrigins`), enables rate limiting (`UseRateLimiter`), registers `ApiKeyAuthMiddleware`, and maps controllers. Production Compose configures only the fixed Caddy gateway address as trusted.
 2. After the host is built and configuration overrides are visible, `DatabaseInitializer.EnsureDatabaseCreated()` applies canonical DDL, ordered migrations, `reference_data.sql`, generic bombsites, repository default media, and optional `demo_data.sql`. All database steps run in one transaction with `busy_timeout`; on failure the app fails fast without deleting the database.
 3. `DatabaseService` is registered as a singleton and opens a new `SqliteConnection` per operation, enabling `PRAGMA FOREIGN_KEYS = ON` each time.
 4. Service classes are registered as scoped and contain the application logic between controllers and `DatabaseService`.
@@ -200,8 +203,9 @@ See `API_DOCUMENTATION.md` for full request/response details.
 
 ## Important Implementation Notes
 
-- **API-key authentication** is implemented in `Utility/Api/ApiKeyAuthMiddleware.cs`: everything under `/api/admin` and `/api/submissions/admin`, plus all mutating requests to `/api/strats`, `/api/categories`, `/api/operators`, requires the `X-Api-Key` header. The key comes from `AdminApi:Key` (env var `AdminApi__Key`); in Development it falls back to the public dev key `mapify-dev-admin-key` from `appsettings.Development.json`, and outside Development the app fails fast if the key is missing or equals the dev key. The key is resolved after `builder.Build()` so `ConfigureAppConfiguration` overrides in tests apply.
+- **API-key authentication** is implemented in `Utility/Api/ApiKeyAuthMiddleware.cs`: everything under `/api/admin` and `/api/submissions/admin`, plus all mutating requests to `/api/strats`, `/api/categories`, `/api/operators`, requires the `X-Api-Key` header. The key comes from `AdminApi:Key` (env var `AdminApi__Key`); in Development it falls back to the public dev key `mapify-dev-admin-key` from `appsettings.Development.json`. Outside Development the app fails fast if the key is missing, equals the dev key, or is shorter than 32 characters. The key is resolved after `builder.Build()` so `ConfigureAppConfiguration` overrides in tests apply.
 - **Rate limiting** protects the public submission POSTs (`POST /api/submissions/strats`, `POST /api/submissions/categories`) via the named policy `submissions` (`Microsoft.AspNetCore.RateLimiting`, fixed window per client IP). Limits come from `RateLimiting:Submissions` (`PermitLimit`, `WindowSeconds`; defaults 10 per 60 s) and are resolved from DI per request so tests can override them. Over-limit requests get `429`.
+- **Submission cost limits** use `SubmissionLimits`: both public POST actions have a 512 KiB `RequestSizeLimit`, and strategy category/operator arrays each have a 64-entry cap in `InputValidator`. Kestrel returns `413` for oversized bodies. The in-memory test host does not enforce this server feature, so `production-test.sh` verifies the actual `413` behavior through Caddy and Kestrel.
 - **CORS** uses the named policy `AppCors`: origins come from `Cors:AllowedOrigins`; an empty list means allow-all in Development and deny-by-default in Production.
 - **Database is file-based SQLite**, configured by `ConnectionStrings:Default` (Docker default `/app/data/database.db`). Canonical DDL and ordered migrations run transactionally, successful versions are recorded in `schema_migrations`, and repeated initialization preserves rows and avoids duplicates.
 - **Schema and content seeds are separate:** `mainschema.sql` contains only DDL; `reference_data.sql` contains environment-independent reference content; `demo_data.sql` contains demo strats/submissions and their relations. Generic bombsites are seeded by `DatabaseInitializer.SeedBombsites`.
@@ -215,6 +219,7 @@ See `API_DOCUMENTATION.md` for full request/response details.
 - User input is validated in `InputValidator`, but SQL is written manually with Dapper parameters. Continue using parameterized queries; never concatenate user input into SQL strings.
 - CORS allows only the origins listed in `Cors:AllowedOrigins`; add deployment origins there (or via `Cors__AllowedOrigins__0`, `Cors__AllowedOrigins__1`, ... env vars) instead of reverting to allow-all.
 - The SQLite database and runtime media require persistent writable storage with appropriate permissions. Docker uses `/app/data`; back up and relocate both together. Runtime media and database files must not be committed.
+- Production trusts forwarding headers only from the fixed Caddy IP configured in `docker-compose.production.yaml`; the backend host port must remain loopback-only. Caddy preserves Cloudflare's `X-Forwarded-Proto` and falls back to the incoming scheme for local HTTP checks. A Tunnel-based restore uses `restore.sh ... --tunnel`; omit that flag for local/non-Tunnel installations. See `docs/PRODUCTION.md` for deployment, proxy, backup, and restore operations.
 
 ## Common Tasks
 
