@@ -1,66 +1,158 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import {
+  createTikTokFragmentHandler,
+  fragmentLabel,
+  getVideoEmbed,
+  isTimedVideo,
+  normalizeStart,
+  TIKTOK_ORIGIN,
+} from '@shared/video.js'
 
 const props = defineProps({
   url: {
     type: String,
     required: true,
   },
+  startSec: {
+    type: Number,
+    default: null,
+  },
+  endSec: {
+    type: Number,
+    default: null,
+  },
 })
 
-const platform = computed(() => detectPlatform(props.url))
-const embedUrl = computed(() => getEmbedUrl(props.url, platform.value))
-const videoId = computed(() => extractVideoId(props.url, platform.value))
+const tiktokIframe = ref(null)
+const directVideo = ref(null)
+const fragmentMode = ref(true)
+const embed = computed(() => getVideoEmbed(props.url, props.startSec, props.endSec))
+const timed = computed(() => isTimedVideo(props.startSec, props.endSec))
+const label = computed(() => fragmentLabel(props.startSec, props.endSec))
+const canToggle = computed(() =>
+  timed.value && (embed.value.platform === 'tiktok' || embed.value.platform === 'direct'),
+)
 
-function detectPlatform(url) {
-  if (!url) return 'unknown'
-  const lower = url.toLowerCase()
-  if (lower.includes('youtube.com') || lower.includes('youtu.be')) return 'youtube'
-  if (lower.includes('tiktok.com')) return 'tiktok'
-  if (lower.includes('instagram.com')) return 'instagram'
-  if (/\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(lower)) return 'direct'
-  return 'unknown'
+let tiktokHandler = null
+let directAnimationFrame = null
+
+function sendTikTokCommand(command) {
+  tiktokIframe.value?.contentWindow?.postMessage(command, TIKTOK_ORIGIN)
 }
 
-function extractVideoId(url, platform) {
-  if (!url) return null
-  try {
-    const u = new URL(url)
-    if (platform === 'youtube') {
-      if (u.hostname.includes('youtu.be')) {
-        return u.pathname.slice(1)
-      }
-      return u.searchParams.get('v') || u.pathname.split('/').pop()
-    }
-    if (platform === 'tiktok') {
-      const match = url.match(/\/video\/(\d+)/)
-      return match?.[1] || u.pathname.split('/').pop()
-    }
-    if (platform === 'instagram') {
-      const match = url.match(/\/(p|reel|reels|tv)\/([^/]+)/)
-      return match?.[2] || u.pathname.split('/').filter(Boolean).pop()
-    }
-  } catch {
-    return null
+function onTikTokMessage(event) {
+  tiktokHandler?.handleMessage(event)
+}
+
+function stopDirectLoop() {
+  if (directAnimationFrame !== null) cancelAnimationFrame(directAnimationFrame)
+  directAnimationFrame = null
+}
+
+function runDirectLoop() {
+  directAnimationFrame = null
+  const video = directVideo.value
+  if (!video || !timed.value || !fragmentMode.value || embed.value.platform !== 'direct') return
+
+  if (props.endSec != null && video.currentTime >= props.endSec) {
+    video.currentTime = normalizeStart(props.startSec)
+  } else if (props.endSec == null && video.ended) {
+    video.currentTime = normalizeStart(props.startSec)
+    void video.play().catch(() => {})
   }
-  return null
+  directAnimationFrame = requestAnimationFrame(runDirectLoop)
 }
 
-function getEmbedUrl(url, platform) {
-  const id = extractVideoId(url, platform)
-  if (!id) return null
-  if (platform === 'youtube') return `https://www.youtube.com/embed/${id}`
-  if (platform === 'tiktok') return `https://www.tiktok.com/embed/v2/${id}`
-  if (platform === 'instagram') return `https://www.instagram.com/p/${id}/embed`
-  return url
+function syncDirectLoop() {
+  stopDirectLoop()
+  if (timed.value && fragmentMode.value && embed.value.platform === 'direct') {
+    directAnimationFrame = requestAnimationFrame(runDirectLoop)
+  }
 }
+
+function onDirectMetadata() {
+  if (timed.value && fragmentMode.value && directVideo.value) {
+    directVideo.value.currentTime = normalizeStart(props.startSec)
+  }
+  syncDirectLoop()
+}
+
+function toggleFragmentMode() {
+  fragmentMode.value = !fragmentMode.value
+  tiktokHandler?.setFragmentMode(fragmentMode.value)
+  if (embed.value.platform === 'direct') {
+    if (fragmentMode.value && directVideo.value) {
+      directVideo.value.currentTime = normalizeStart(props.startSec)
+    }
+    syncDirectLoop()
+  }
+}
+
+function cleanupTikTok() {
+  window.removeEventListener('message', onTikTokMessage)
+  tiktokHandler?.dispose()
+  tiktokHandler = null
+}
+
+watch(
+  () => [props.url, props.startSec, props.endSec],
+  () => {
+    cleanupTikTok()
+    stopDirectLoop()
+    fragmentMode.value = true
+    if (timed.value && embed.value.platform === 'tiktok') {
+      tiktokHandler = createTikTokFragmentHandler({
+        startSec: props.startSec,
+        endSec: props.endSec,
+        send: sendTikTokCommand,
+      })
+      window.addEventListener('message', onTikTokMessage)
+    }
+    void nextTick(syncDirectLoop)
+  },
+  { immediate: true, flush: 'post' },
+)
+
+onBeforeUnmount(() => {
+  cleanupTikTok()
+  stopDirectLoop()
+})
 </script>
 
 <template>
   <div class="w-full rounded overflow-hidden border border-[#2A2A2E] bg-[#0B0B0C]">
-    <div v-if="platform === 'youtube' && embedUrl" class="relative w-full aspect-video">
+    <div v-if="canToggle" class="flex items-center justify-between gap-3 px-3 py-2 text-xs text-[#9CA3AF]">
+      <span v-if="fragmentMode" class="fragment-label">{{ label }}</span>
+      <button
+        type="button"
+        class="ml-auto px-2.5 py-1 rounded border border-[#2A2A2E] hover:text-white hover:border-[#DC2626]"
+        @click="toggleFragmentMode"
+      >
+        {{ fragmentMode ? 'Full video' : 'Fragment' }}
+      </button>
+    </div>
+    <div
+      v-else-if="timed && (embed.platform === 'youtube' || embed.platform === 'instagram')"
+      class="flex items-center justify-between gap-3 px-3 py-2 text-xs text-[#9CA3AF]"
+    >
+      <span class="fragment-label">
+        {{ label }}<template v-if="embed.platform === 'instagram'"> — seek manually in Instagram</template>
+      </span>
+      <a
+        v-if="embed.platform === 'youtube'"
+        :href="url"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="text-[#60A5FA] hover:text-blue-300"
+      >
+        Full video
+      </a>
+    </div>
+
+    <div v-if="embed.kind === 'iframe' && embed.platform === 'youtube'" class="relative w-full aspect-video">
       <iframe
-        :src="embedUrl"
+        :src="embed.src"
         class="absolute inset-0 w-full h-full"
         frameborder="0"
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -68,9 +160,10 @@ function getEmbedUrl(url, platform) {
       ></iframe>
     </div>
 
-    <div v-else-if="platform === 'tiktok' && embedUrl" class="relative w-full min-h-[500px]">
+    <div v-else-if="embed.kind === 'iframe' && embed.platform === 'tiktok'" class="relative w-full min-h-[500px]">
       <iframe
-        :src="embedUrl"
+        ref="tiktokIframe"
+        :src="embed.src"
         class="absolute inset-0 w-full h-full"
         frameborder="0"
         allow="fullscreen"
@@ -78,9 +171,9 @@ function getEmbedUrl(url, platform) {
       ></iframe>
     </div>
 
-    <div v-else-if="platform === 'instagram' && embedUrl" class="relative w-full min-h-[500px]">
+    <div v-else-if="embed.kind === 'iframe' && embed.platform === 'instagram'" class="relative w-full min-h-[500px]">
       <iframe
-        :src="embedUrl"
+        :src="embed.src"
         class="absolute inset-0 w-full h-full"
         frameborder="0"
         scrolling="no"
@@ -88,15 +181,19 @@ function getEmbedUrl(url, platform) {
       ></iframe>
     </div>
 
-    <div v-else-if="platform === 'direct'" class="relative w-full aspect-video">
+    <div v-else-if="embed.kind === 'video'" class="relative w-full aspect-video">
       <video
-        :src="url"
+        ref="directVideo"
+        :src="embed.src"
         controls
+        preload="metadata"
         class="absolute inset-0 w-full h-full"
+        @loadedmetadata="onDirectMetadata"
       ></video>
     </div>
 
     <div v-else class="flex flex-col items-center justify-center py-12 px-4 text-center gap-3">
+      <span v-if="timed" class="fragment-label text-sm text-[#9CA3AF]">{{ label }}</span>
       <div class="w-12 h-12 rounded-full bg-[rgba(220,38,38,0.15)] flex items-center justify-center">
         <svg class="w-6 h-6 text-[#DC2626]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M3 8a2 2 0 012-2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8z" />

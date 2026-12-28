@@ -149,6 +149,14 @@ Back up `/app/data` as one unit so SQLite metadata and referenced media remain t
 
 To relocate an installation, mount the backed-up directory at `/app/data`, or update `ConnectionStrings__Default` and `Media__Root` together. Restoring only the database does not restore asset content.
 
+## External video fragments
+
+Strategies can share the same external video link while keeping independent maps, bombsites, sides, relations, and `startSec`/`endSec` ranges. The admin create form accepts seconds or `mm:ss`, previews the selected fragment, and offers **Save & add another from this link** while a URL is present. Video is optional when a strategy has a sketch or description.
+
+Timed TikTok videos use the official Embed Player and return to the configured start near the end boundary; exact loop timing depends on the player's `onCurrentTime` event cadence. YouTube embeds use native `start` and `end` parameters. Instagram embeds display the fragment and require manual seeking. Timed direct MP4 links loop through the browser video element. Viewers can switch between the fragment and full video; untimed TikTok and YouTube embeds retain their existing behavior.
+
+Only external links and numeric ranges are saved. Mapify does not download, proxy, transcode, or store video files. Missing video URLs are stored as empty strings and exposed through the API as `null`. See `Back/MapifyBackend/API_DOCUMENTATION.md` for content and timecode validation rules.
+
 ## Constructor and frontend tests
 
 The PWA constructor and admin moderation editor share `Front/shared`. Layouts and icons come from `/api/reference` and immutable backend asset URLs. Operators without artwork use initials with a nullable sketch `assetId`. Sketches are typed schema 1 documents in source-layout pixels, with explicit strategy side and visual operator roles independent of filter relations. Both editors provide point-anchored 100–400% map zoom with left-drag background panning, element selection and dragging, persisted operator sizing, and separate deletion. Moderators can add operators and notes to pending and published sketches; public strategy details render the persisted document read-only.
