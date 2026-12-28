@@ -1,6 +1,8 @@
 <script setup>
 import { ref, watch, computed } from 'vue'
+import { parseTimecode } from '@shared/video.js'
 import { getMap } from '../api/maps.js'
+import VideoPlayer from './VideoPlayer.vue'
 
 const props = defineProps({
   open: Boolean,
@@ -23,6 +25,8 @@ const defaultForm = {
   bombsiteId: null,
   description: '',
   videoUrl: '',
+  startSec: '',
+  endSec: '',
   categoryIds: [],
   operatorIds: [],
 }
@@ -30,6 +34,16 @@ const defaultForm = {
 const form = ref({ ...defaultForm })
 const bombsites = ref([])
 const videoUrlError = ref('')
+const timecodeError = ref('')
+const formError = ref('')
+const previewStartSec = computed(() => {
+  const value = parseTimecode(form.value.startSec)
+  return Number.isNaN(value) ? null : value
+})
+const previewEndSec = computed(() => {
+  const value = parseTimecode(form.value.endSec)
+  return Number.isNaN(value) ? null : value
+})
 let loadedMapId = null
 
 async function loadBombsites(mapId) {
@@ -46,6 +60,8 @@ async function loadBombsites(mapId) {
 watch(() => props.open, (isOpen) => {
   if (isOpen) {
     videoUrlError.value = ''
+    timecodeError.value = ''
+    formError.value = ''
     if (props.strat) {
       form.value = {
         name: props.strat.name || '',
@@ -54,6 +70,8 @@ watch(() => props.open, (isOpen) => {
         bombsiteId: props.strat.bombsite?.id ?? null,
         description: props.strat.description || '',
         videoUrl: props.strat.videoUrl || '',
+        startSec: props.strat.startSec == null ? '' : String(props.strat.startSec),
+        endSec: props.strat.endSec == null ? '' : String(props.strat.endSec),
         categoryIds: props.strat.categories?.map((c) => c.id) || [],
         operatorIds: props.strat.operators?.map((o) => o.id) || [],
       }
@@ -102,17 +120,71 @@ function toggleOperator(id) {
   form.value.operatorIds = Array.from(set)
 }
 
-function handleSubmit() {
+function handleVideoInput() {
   videoUrlError.value = ''
-  try {
-    const url = new URL(form.value.videoUrl.trim())
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error()
-  } catch {
-    videoUrlError.value = 'Enter a complete video URL starting with http:// or https://.'
-    return
+  if (!form.value.videoUrl.trim()) {
+    form.value.startSec = ''
+    form.value.endSec = ''
+    timecodeError.value = ''
   }
-  form.value.videoUrl = form.value.videoUrl.trim()
-  emit('save', { ...form.value })
+}
+
+function parseFormTimecodes() {
+  const startSec = parseTimecode(form.value.startSec)
+  const endSec = parseTimecode(form.value.endSec)
+  if (Number.isNaN(startSec) || Number.isNaN(endSec)) {
+    timecodeError.value = 'Enter timecodes as seconds (12.5) or mm:ss (1:05).'
+    return null
+  }
+  if (endSec !== null && endSec <= (startSec ?? 0)) {
+    timecodeError.value = 'End must be greater than Start.'
+    return null
+  }
+  return { startSec, endSec }
+}
+
+function resetForAnother() {
+  form.value = {
+    ...form.value,
+    name: '',
+    description: '',
+    startSec: '',
+    endSec: '',
+    bombsiteId: null,
+    categoryIds: [],
+    operatorIds: [],
+  }
+  videoUrlError.value = ''
+  timecodeError.value = ''
+}
+
+function handleSubmit(addAnother = false) {
+  videoUrlError.value = ''
+  timecodeError.value = ''
+  formError.value = ''
+  const videoUrl = form.value.videoUrl.trim()
+  if (videoUrl) {
+    try {
+      const url = new URL(videoUrl)
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error()
+    } catch {
+      videoUrlError.value = 'Enter a complete video URL starting with http:// or https://.'
+      return
+    }
+  }
+
+  const timecodes = videoUrl ? parseFormTimecodes() : { startSec: null, endSec: null }
+  if (!timecodes) return
+  form.value.videoUrl = videoUrl
+  emit('save', {
+    ...form.value,
+    videoUrl: videoUrl || null,
+    ...timecodes,
+  }, {
+    addAnother,
+    onSuccess: addAnother ? resetForAnother : null,
+    onError: (message) => { formError.value = message },
+  })
 }
 
 function handleClose() {
@@ -140,7 +212,10 @@ function handleClose() {
           </button>
         </div>
 
-        <form @submit.prevent="handleSubmit" class="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-5">
+        <form @submit.prevent="handleSubmit()" class="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-5">
+          <p v-if="formError" role="alert" class="rounded border border-[#DC2626]/50 bg-[#DC2626]/10 px-3 py-2 text-sm text-[#EF4444]">
+            {{ formError }}
+          </p>
           <div>
             <label class="block text-[10px] font-mono text-[#9CA3AF] uppercase tracking-widest mb-2">Strat Name <span class="text-[#DC2626]">*</span></label>
             <input
@@ -205,16 +280,50 @@ function handleClose() {
           </div>
 
           <div>
-            <label class="block text-[10px] font-mono text-[#9CA3AF] uppercase tracking-widest mb-2">Video URL</label>
+            <label class="block text-[10px] font-mono text-[#9CA3AF] uppercase tracking-widest mb-2">Video URL (optional)</label>
             <input
               v-model="form.videoUrl"
               type="url"
-              required
               placeholder="https://www.youtube.com/watch?v=example"
-              @input="videoUrlError = ''"
+              @input="handleVideoInput"
               class="w-full bg-[#0B0B0C] border border-[#2A2A2E] rounded text-sm text-white placeholder-[#9CA3AF] px-3 py-2.5 focus:outline-none focus:border-[#DC2626] transition-colors"
             />
             <p v-if="videoUrlError" class="mt-2 text-xs text-[#EF4444]">{{ videoUrlError }}</p>
+          </div>
+
+          <div v-if="form.videoUrl.trim()" class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[10px] font-mono text-[#9CA3AF] uppercase tracking-widest mb-2">Start (seconds or mm:ss)</label>
+              <input
+                v-model="form.startSec"
+                type="text"
+                inputmode="decimal"
+                placeholder="0:12"
+                @input="timecodeError = ''"
+                class="w-full bg-[#0B0B0C] border border-[#2A2A2E] rounded text-sm text-white placeholder-[#9CA3AF] px-3 py-2.5 focus:outline-none focus:border-[#DC2626] transition-colors"
+              />
+            </div>
+            <div>
+              <label class="block text-[10px] font-mono text-[#9CA3AF] uppercase tracking-widest mb-2">End (seconds or mm:ss)</label>
+              <input
+                v-model="form.endSec"
+                type="text"
+                inputmode="decimal"
+                placeholder="0:27"
+                @input="timecodeError = ''"
+                class="w-full bg-[#0B0B0C] border border-[#2A2A2E] rounded text-sm text-white placeholder-[#9CA3AF] px-3 py-2.5 focus:outline-none focus:border-[#DC2626] transition-colors"
+              />
+            </div>
+            <p v-if="timecodeError" class="col-span-2 text-xs text-[#EF4444]">{{ timecodeError }}</p>
+          </div>
+
+          <div v-if="form.videoUrl.trim()">
+            <div class="text-[10px] font-mono text-[#9CA3AF] uppercase tracking-widest mb-2">Video preview</div>
+            <VideoPlayer
+              :url="form.videoUrl.trim()"
+              :start-sec="previewStartSec"
+              :end-sec="previewEndSec"
+            />
           </div>
 
           <div>
@@ -263,8 +372,17 @@ function handleClose() {
             Cancel
           </button>
           <button
+            v-if="mode === 'create'"
             type="button"
-            @click="handleSubmit"
+            :disabled="!form.videoUrl.trim()"
+            class="px-4 py-2 bg-[#1C1C1F] hover:bg-[#242428] disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-medium rounded border border-[#2A2A2E] transition-colors"
+            @click="handleSubmit(true)"
+          >
+            Save & add another from this link
+          </button>
+          <button
+            type="button"
+            @click="handleSubmit()"
             class="px-5 py-2 bg-[#DC2626] hover:bg-[#EF4444] text-white text-sm font-semibold rounded transition-colors"
           >
             {{ mode === 'create' ? 'Create' : 'Save Changes' }}

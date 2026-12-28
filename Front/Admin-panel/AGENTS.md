@@ -31,7 +31,10 @@ Front/shared/
 ├── SketchCanvas.vue                 # Responsive read-only/editor canvas
 ├── sketch.js                        # Schema 1, stable IDs, pixels, asset URLs
 ├── sketch.d.ts
-└── sketch.test.js
+├── sketch.test.js
+├── video.js                         # Timecode parsing, timed embed URLs, TikTok fragment state
+├── video.d.ts
+└── video.test.js
 ```
 
 ## Commands

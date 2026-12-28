@@ -108,14 +108,16 @@ async function handleDelete(id) {
   }
 }
 
-async function handleSave(form) {
+async function handleSave(form, workflow = {}) {
   try {
     const map = maps.value.find((m) => m.id === form.mapId)
     const mapName = map?.name || ''
 
     const data = {
       name: form.name,
-      videoUrl: form.videoUrl || '',
+      videoUrl: form.videoUrl,
+      startSec: form.startSec,
+      endSec: form.endSec,
       mapName,
       bombsiteId: form.bombsiteId ?? null,
       description: form.description,
@@ -131,10 +133,16 @@ async function handleSave(form) {
     }
 
     addToast(modal.value.mode === 'create' ? 'Strat created' : 'Strat updated', 'success')
-    modal.value = { open: false, mode: 'create', strat: null }
+    if (workflow.addAnother && modal.value.mode === 'create') {
+      workflow.onSuccess?.()
+    } else {
+      modal.value = { open: false, mode: 'create', strat: null }
+    }
     await loadStrats()
   } catch (error) {
-    addToast(error.message || 'Failed to save strat', 'error')
+    const message = error.message || 'Failed to save strat'
+    workflow.onError?.(message)
+    addToast(message, 'error')
   }
 }
 

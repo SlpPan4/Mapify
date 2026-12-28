@@ -1,3 +1,4 @@
+using MapifyBackend.Sketches;
 using MapifyBackend.Utility.Api;
 using MapifyBackend.Utility.DTOs;
 
@@ -34,8 +35,8 @@ public static class InputValidator
     public static void ValidateStratRequest(StratRequest request)
     {
         ValidateString(request.Name, "Name", 100);
-        ValidateString(request.VideoUrl, "VideoUrl", 500);
-        ValidateAbsoluteVideoUrl(request.VideoUrl);
+        ValidateVideoUrl(request.VideoUrl);
+        ValidateStrategyContent(request.VideoUrl, request.Description, request.Sketch, request.StartSec, request.EndSec);
         ValidateString(request.MapName, "MapName", 100);
         ValidateBombsiteId(request.BombsiteId);
         ValidateSide(request.Side);
@@ -46,8 +47,8 @@ public static class InputValidator
     public static void ValidateStratUpdateRequest(StratUpdateRequest request)
     {
         ValidateString(request.Name, "Name", 100);
-        ValidateString(request.VideoUrl, "VideoUrl", 500);
-        ValidateAbsoluteVideoUrl(request.VideoUrl);
+        ValidateVideoUrl(request.VideoUrl);
+        ValidateStrategyContent(request.VideoUrl, request.Description, request.Sketch, request.StartSec, request.EndSec);
         ValidateString(request.MapName, "MapName", 100);
         ValidateBombsiteId(request.BombsiteId);
         ValidateSide(request.Side);
@@ -61,8 +62,8 @@ public static class InputValidator
     public static void ValidateStratPatchRequest(StratPatchRequest request)
     {
         ValidateOptionalString(request.Name, "Name", 100);
-        ValidateOptionalString(request.VideoUrl, "VideoUrl", 500);
-        if (request.VideoUrl is not null) ValidateAbsoluteVideoUrl(request.VideoUrl);
+        ValidateVideoUrl(request.VideoUrl);
+        ValidateTimecodes(request.StartSec, request.EndSec);
         ValidateOptionalString(request.MapName, "MapName", 100);
         ValidateBombsiteId(request.BombsiteId);
         if (request.Side is not null) ValidateSide(request.Side);
@@ -73,13 +74,57 @@ public static class InputValidator
             throw new ValidationException("Description must be less than 1000 characters");
     }
 
-    private static void ValidateAbsoluteVideoUrl(string value)
+    public static string NormalizeVideoUrl(string? value)
     {
-        if (!Uri.TryCreate(value, UriKind.Absolute, out Uri? uri)
+        return string.IsNullOrWhiteSpace(value) ? string.Empty : value.Trim();
+    }
+
+    public static void ValidateVideoUrl(string? value)
+    {
+        if (value is { Length: > 500 })
+            throw new ValidationException("VideoUrl must be less than 500 characters");
+
+        string normalized = NormalizeVideoUrl(value);
+        if (normalized.Length == 0)
+            return;
+
+        if (!Uri.TryCreate(normalized, UriKind.Absolute, out Uri? uri)
             || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
             || string.IsNullOrWhiteSpace(uri.Host))
         {
             throw new ValidationException("VideoUrl must be an absolute HTTP or HTTPS URL");
+        }
+    }
+
+    public static void ValidateTimecodes(double? startSec, double? endSec)
+    {
+        if (startSec is not null && (!double.IsFinite(startSec.Value) || startSec < 0))
+            throw new ValidationException("StartSec must be a finite number greater than or equal to 0");
+
+        if (endSec is not null && (!double.IsFinite(endSec.Value) || endSec <= 0))
+            throw new ValidationException("EndSec must be a finite number greater than 0");
+
+        if (endSec is not null && endSec <= (startSec ?? 0))
+            throw new ValidationException("EndSec must be greater than StartSec");
+    }
+
+    public static void ValidateStrategyContent(
+        string? videoUrl,
+        string? description,
+        SketchDocument? sketch,
+        double? startSec,
+        double? endSec)
+    {
+        ValidateTimecodes(startSec, endSec);
+        string normalizedVideoUrl = NormalizeVideoUrl(videoUrl);
+        if (normalizedVideoUrl.Length == 0 && (startSec is not null || endSec is not null))
+            throw new ValidationException("Timecodes require a video URL.");
+
+        if (normalizedVideoUrl.Length == 0
+            && string.IsNullOrWhiteSpace(description)
+            && sketch is not { Elements.Count: > 0 })
+        {
+            throw new ValidationException("Provide a video URL, a sketch, or a non-empty description.");
         }
     }
 
@@ -136,8 +181,8 @@ public static class InputValidator
     public static void ValidateStratSubmissionRequest(StratSubmissionRequest request)
     {
         ValidateString(request.Name, "Name", 100);
-        ValidateString(request.VideoUrl, "VideoUrl", 500);
-        ValidateAbsoluteVideoUrl(request.VideoUrl);
+        ValidateVideoUrl(request.VideoUrl);
+        ValidateStrategyContent(request.VideoUrl, request.Description, request.Sketch, request.StartSec, request.EndSec);
         ValidateSide(request.Side);
 
         if (request.MapId <= 0)

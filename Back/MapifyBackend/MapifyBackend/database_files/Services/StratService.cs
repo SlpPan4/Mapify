@@ -47,12 +47,16 @@ public class StratService
         List<int> operatorIds = request.OperatorIds?.Distinct().ToList() ?? [];
         await ValidateRelationSides(side, categoryIds, operatorIds);
         await _sketchService.Validate(request.Sketch, mapId.Value);
+        string videoUrl = InputValidator.NormalizeVideoUrl(request.VideoUrl);
+        InputValidator.ValidateStrategyContent(videoUrl, request.Description, request.Sketch, request.StartSec, request.EndSec);
 
-        Strat strat = new Strat(request.Name, request.VideoUrl, mapId.Value, request.Description)
+        Strat strat = new Strat(request.Name, videoUrl, mapId.Value, request.Description)
         {
             BombsiteId = request.BombsiteId,
             Side = side,
-            Sketch = request.Sketch
+            Sketch = request.Sketch,
+            StartSec = request.StartSec,
+            EndSec = request.EndSec
         };
         return await _dbService.AddStrat(strat, categoryIds, operatorIds);
     }
@@ -175,12 +179,20 @@ public class StratService
         await ValidateRelationSides(side, categoryIds, operatorIds);
 
         existing.Name = request.Name;
-        existing.VideoUrl = request.VideoUrl;
+        existing.VideoUrl = InputValidator.NormalizeVideoUrl(request.VideoUrl);
         existing.MapId = mapId.Value;
         existing.Description = request.Description;
         existing.BombsiteId = request.BombsiteId;
         existing.Side = side;
         existing.Sketch = request.Sketch;
+        existing.StartSec = request.StartSec;
+        existing.EndSec = request.EndSec;
+        InputValidator.ValidateStrategyContent(
+            existing.VideoUrl,
+            existing.Description,
+            existing.Sketch,
+            existing.StartSec,
+            existing.EndSec);
         await _sketchService.Validate(existing.Sketch, existing.MapId);
 
         return await _dbService.UpdateStrat(
@@ -222,8 +234,14 @@ public class StratService
         if (request.Name != null)
             existing.Name = request.Name;
 
-        if (request.VideoUrl != null)
-            existing.VideoUrl = request.VideoUrl;
+        if (request.VideoUrlProvided)
+            existing.VideoUrl = InputValidator.NormalizeVideoUrl(request.VideoUrl);
+
+        if (request.StartSecProvided)
+            existing.StartSec = request.StartSec;
+
+        if (request.EndSecProvided)
+            existing.EndSec = request.EndSec;
 
         if (request.Description != null)
             existing.Description = request.Description;
@@ -238,6 +256,12 @@ public class StratService
         List<int> operatorIds = request.OperatorIds?.Distinct().ToList()
             ?? await _dbService.GetStratOperatorIds(id);
         await ValidateRelationSides(existing.Side, categoryIds, operatorIds);
+        InputValidator.ValidateStrategyContent(
+            existing.VideoUrl,
+            existing.Description,
+            existing.Sketch,
+            existing.StartSec,
+            existing.EndSec);
         await _sketchService.Validate(existing.Sketch, existing.MapId);
 
         return await _dbService.UpdateStrat(

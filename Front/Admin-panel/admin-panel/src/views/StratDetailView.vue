@@ -48,12 +48,14 @@ async function loadStrat() {
   }
 }
 
-async function handleSave(form) {
+async function handleSave(form, workflow = {}) {
   try {
     const map = maps.value.find((m) => m.id === form.mapId)
     await patchStrat(strat.value.id, {
       name: form.name,
-      videoUrl: form.videoUrl || '',
+      videoUrl: form.videoUrl,
+      startSec: form.startSec,
+      endSec: form.endSec,
       mapName: map?.name || '',
       bombsiteId: form.bombsiteId ?? null,
       description: form.description,
@@ -65,7 +67,9 @@ async function handleSave(form) {
     editOpen.value = false
     await loadStrat()
   } catch (error) {
-    addToast(error.message || 'Failed to update strat', 'error')
+    const message = error.message || 'Failed to update strat'
+    workflow.onError?.(message)
+    addToast(message, 'error')
   }
 }
 
@@ -188,7 +192,11 @@ onMounted(() => {
 
         <div v-if="strat.videoUrl" class="bg-[#1C1C1F] border border-[#2A2A2E] rounded p-5">
           <div class="text-[11px] tracking-[0.18em] uppercase mb-2 text-[#9CA3AF]" style="font-family: 'Rajdhani', sans-serif; font-weight: 600;">Video Reference</div>
-          <VideoPlayer :url="strat.videoUrl" />
+          <VideoPlayer
+            :url="strat.videoUrl"
+            :start-sec="strat.startSec"
+            :end-sec="strat.endSec"
+          />
           <a
             :href="strat.videoUrl"
             target="_blank"

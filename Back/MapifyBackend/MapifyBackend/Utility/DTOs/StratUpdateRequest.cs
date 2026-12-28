@@ -12,8 +12,10 @@ public class StratUpdateRequest
     private string _mapName = string.Empty;
 
     public string Name { get; set; } = null!;
-    public string VideoUrl { get; set; } = null!;
+    public string? VideoUrl { get; set; }
     public string? Description { get; set; }
+    public double? StartSec { get; set; }
+    public double? EndSec { get; set; }
     public int? BombsiteId { get; set; }
     public string? Side { get; set; }
     public List<int>? CategoryIds { get; set; }

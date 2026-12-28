@@ -111,6 +111,14 @@ Selected `categoryIds` and `operatorIds` must match that side. This applies to p
 
 Sketch operators are visual elements and are exempt from filter side consistency. They are not added to strategy `operatorIds`. Their `assetId` may be null for an initials-only placeholder; a non-null asset must be an operator icon.
 
+## Video references and timecodes
+
+A strategy can omit its video when it has a non-empty sketch or description. Missing URLs are stored as empty strings to preserve the existing `NOT NULL` schema and are returned by the API as `videoUrl: null`. Non-empty links retain strict absolute HTTP(S) validation.
+
+Optional `startSec` and `endSec` values let independent strategies reference fragments of the same external URL. Only the link and numeric boundaries are stored; the backend never downloads, proxies, transcodes, or stores video. Start defaults to `0` when omitted, and end defaults to the natural end. A start can be zero or positive, end must be greater than the effective start, and timecodes require a video. Submission approval validates and copies both values.
+
+Player behavior is platform-dependent: TikTok uses official player messages for fragment seeking and looping, with boundary precision limited by `onCurrentTime` event cadence. YouTube uses native `start`/`end` embed parameters. Instagram requires manual seeking. Direct MP4 links use the browser video element. See [API_DOCUMENTATION.md](API_DOCUMENTATION.md) for mutation and PATCH-null semantics.
+
 ## Sketch and submission flow
 
 1. `POST /api/submissions/strats` accepts side, map, filter relations, and an optional typed `sketch` object.

@@ -25,7 +25,10 @@ Base URL during local development depends on the ASP.NET launch profile, usually
   - `error` — error description; `null` on success.
 
 - `side` must be `"Attack"` or `"Defense"`.
-- `videoUrl` on every strategy create/update/patch/submission must be an absolute `http` or `https` URL with a host and at most 500 characters. Scheme-less strings, non-URL text, and schemes such as `javascript`, `file`, or `ftp` return `400 Bad Request` before a database write. YouTube, TikTok, Instagram, and direct HTTP(S) video links are accepted.
+- `videoUrl` is optional on strategy create/update/patch/submission. `null`, an empty string, and whitespace are normalized to an empty string in SQLite and returned as JSON `null`. A non-empty value must be an absolute `http` or `https` URL with a host and at most 500 characters. Scheme-less strings, non-URL text, and schemes such as `javascript`, `file`, or `ftp` return `400 Bad Request` before a database write. YouTube, TikTok, Instagram, and direct HTTP(S) video links are accepted.
+- Every strategy and submission needs at least one content source: a non-empty video URL, a sketch with at least one element, or a non-blank description. Otherwise the response is `400 Bad Request` with `"Provide a video URL, a sketch, or a non-empty description."`.
+- Optional `startSec` and `endSec` identify an independent fragment of an external video, so multiple strategies can share one URL with different ranges. `startSec` must be finite and at least `0`; `endSec` must be finite, greater than `0`, and strictly greater than `startSec ?? 0`. Either boundary may be supplied alone. Timecodes require a video URL. Approval validates and copies the pending range together with the other strategy data.
+- On PATCH, omitted `videoUrl`, `startSec`, and `endSec` properties preserve their stored values. Explicit `null` clears the corresponding field; an empty or whitespace `videoUrl` also clears the video. Validation uses the effective merged values, including the content invariant and timecode coupling.
 - Create endpoints return `201 Created` with a `Location` header and the created resource ID in `data`.
 
 ## Authentication
@@ -51,6 +54,8 @@ Admin routes and all mutating requests are protected by an API key, sent in the 
   "id": 1,
   "name": "Cool Ash Rush",
   "videoUrl": "https://www.youtube.com/watch?v=example",
+  "startSec": 12.5,
+  "endSec": 27,
   "mapId": 7,
   "description": "",
   "bombsiteId": 31,
@@ -70,6 +75,8 @@ Returned by `GET /api/strats/{id}`. Includes the related map, bombsite, categori
   "id": 1,
   "name": "Cool Ash Rush",
   "videoUrl": "https://www.youtube.com/watch?v=example",
+  "startSec": 12.5,
+  "endSec": 27,
   "description": "",
   "map": {
     "id": 7,
@@ -169,6 +176,8 @@ Asset IDs and URLs are null until the corresponding icon is uploaded. Clients co
   "id": 1,
   "name": "Oregon attic execute",
   "videoUrl": "https://youtube.com/watch?v=example",
+  "startSec": 12.5,
+  "endSec": 27,
   "mapId": 1,
   "bombsiteId": 3,
   "description": "Open attic wall and plant behind half wall.",
@@ -220,6 +229,8 @@ Response `200 OK`:
       "id": 1,
       "name": "Cool Ash Rush",
       "videoUrl": "https://www.youtube.com/watch?v=example",
+      "startSec": 12.5,
+      "endSec": 27,
       "mapId": 7,
       "description": "",
       "bombsiteId": 31
@@ -245,6 +256,8 @@ Response `200 OK`:
     "id": 1,
     "name": "Cool Ash Rush",
     "videoUrl": "https://www.youtube.com/watch?v=example",
+    "startSec": 12.5,
+    "endSec": 27,
     "description": "",
     "map": {
       "id": 7,
@@ -302,6 +315,8 @@ Response `200 OK`:
       "id": 1,
       "name": "Cool Ash Rush",
       "videoUrl": "https://www.youtube.com/watch?v=example",
+      "startSec": 12.5,
+      "endSec": 27,
       "description": "",
       "map": {
         "id": 7,
@@ -346,6 +361,8 @@ Request:
 {
   "name": "Oregon rush",
   "videoUrl": "https://youtube.com/watch?v=example",
+  "startSec": 12.5,
+  "endSec": 27,
   "mapName": "Oregon",
   "description": "Push through attic and plant behind half wall.",
   "bombsiteId": 1,
@@ -356,7 +373,7 @@ Request:
 }
 ```
 
-`name`, `videoUrl`, `mapName`, and `side` are required. `description`, `bombsiteId`, relation lists, and `sketch` are optional. A supplied bombsite must belong to the map. Supplied category/operator lists are saved transactionally with side and must match it; omitted lists are empty on create.
+`name`, `mapName`, and `side` are required. `videoUrl`, `startSec`, `endSec`, `description`, `bombsiteId`, relation lists, and `sketch` are optional, subject to the content and timecode rules above. A supplied bombsite must belong to the map. Supplied category/operator lists are saved transactionally with side and must match it; omitted lists are empty on create.
 
 Response `201 Created`:
 
@@ -397,7 +414,7 @@ Response `404 Not Found`:
 
 `PUT /api/strats/{id}`
 
-Fully replaces an existing strategy. `name`, `videoUrl`, `mapName`, and `side` are required. Side and any supplied relation replacements are validated and saved in one transaction. Omitted relation lists preserve existing relations, but the update is rejected if they would conflict with a new side. `sketch` replaces the document and may be null to clear it.
+Fully replaces an existing strategy. `name`, `mapName`, and `side` are required; video and timecodes follow the optional content rules above. Side and any supplied relation replacements are validated and saved in one transaction. Omitted relation lists preserve existing relations, but the update is rejected if they would conflict with a new side. `sketch` replaces the document and may be null to clear it.
 
 Request:
 
@@ -405,6 +422,8 @@ Request:
 {
   "name": "Oregon rush",
   "videoUrl": "https://youtube.com/watch?v=example",
+  "startSec": 12.5,
+  "endSec": 27,
   "mapName": "Oregon",
   "description": "Updated description",
   "bombsiteId": 1,
@@ -443,7 +462,7 @@ Response `404 Not Found`:
 
 `PATCH /api/strats/{id}`
 
-Partially updates an existing strategy. Only provided fields are changed. If `mapName` changes the map and `bombsiteId` is omitted, the previous bombsite is cleared; patching the same map preserves it. A provided `bombsiteId` must belong to the resulting map. Side and supplied relation replacements are saved transactionally and must remain consistent. A non-null `sketch` replaces the document; omitted or null leaves it unchanged. Use the sketch endpoint to clear explicitly.
+Partially updates an existing strategy. Only provided fields are changed. Omitted `videoUrl` and timecode fields preserve their stored values; explicit `null` clears them, and a blank video string clears the video. Clearing a timed video also requires clearing both timecodes. If `mapName` changes the map and `bombsiteId` is omitted, the previous bombsite is cleared; patching the same map preserves it. A provided `bombsiteId` must belong to the resulting map. Side and supplied relation replacements are saved transactionally and must remain consistent. A non-null `sketch` replaces the document; omitted or null leaves it unchanged. Use the sketch endpoint to clear explicitly.
 
 Request:
 
@@ -588,6 +607,8 @@ Response `200 OK`:
       "id": 1,
       "name": "Cool Ash Rush",
       "videoUrl": "https://www.youtube.com/watch?v=example",
+      "startSec": 12.5,
+      "endSec": 27,
       "mapId": 7,
       "description": "",
       "bombsiteId": 31
@@ -627,6 +648,8 @@ Response `200 OK`:
       "id": 1,
       "name": "Cool Ash Rush",
       "videoUrl": "https://www.youtube.com/watch?v=example",
+      "startSec": 12.5,
+      "endSec": 27,
       "mapId": 7,
       "description": "",
       "bombsiteId": 31
@@ -664,6 +687,8 @@ Response `200 OK`:
       "id": 1,
       "name": "Cool Ash Rush",
       "videoUrl": "https://www.youtube.com/watch?v=example",
+      "startSec": 12.5,
+      "endSec": 27,
       "mapId": 7,
       "description": "",
       "bombsiteId": 31
@@ -1520,6 +1545,8 @@ Request:
 {
   "name": "Oregon attic execute",
   "videoUrl": "https://youtube.com/watch?v=example",
+  "startSec": 12.5,
+  "endSec": 27,
   "mapId": 1,
   "bombsiteId": 3,
   "description": "Open attic wall and plant behind half wall.",
@@ -1530,7 +1557,7 @@ Request:
 }
 ```
 
-`side`, `name`, `videoUrl`, and `mapId` are required. `bombsiteId` is optional; when provided, it must belong to the submitted map. Selected categories and filter operators must match the submitted side. `categoryIds` and `operatorIds` each accept at most 64 entries. `sketch` is an optional typed object validated against the submitted map; see [Sketch schema v1](docs/SKETCH_SCHEMA_V1.md).
+`side`, `name`, and `mapId` are required. Video, timecodes, and content follow the optional rules above. `bombsiteId` is optional; when provided, it must belong to the submitted map. Selected categories and filter operators must match the submitted side. `categoryIds` and `operatorIds` each accept at most 64 entries. `sketch` is an optional typed object validated against the submitted map; see [Sketch schema v1](docs/SKETCH_SCHEMA_V1.md).
 
 Response `201 Created`:
 
@@ -1552,7 +1579,7 @@ Response `400 Bad Request`:
   "status": 400,
   "data": null,
   "message": null,
-  "error": "VideoUrl is required"
+  "error": "Provide a video URL, a sketch, or a non-empty description."
 }
 ```
 
@@ -1635,6 +1662,8 @@ Response `200 OK`:
       "id": 1,
       "name": "Oregon attic execute",
       "videoUrl": "https://youtube.com/watch?v=example",
+      "startSec": 12.5,
+      "endSec": 27,
       "mapId": 1,
       "bombsiteId": 3,
       "description": "Open attic wall and plant behind half wall.",
@@ -1663,6 +1692,8 @@ Response `200 OK`:
     "id": 1,
     "name": "Oregon attic execute",
     "videoUrl": "https://youtube.com/watch?v=example",
+    "startSec": 12.5,
+    "endSec": 27,
     "mapId": 1,
     "bombsiteId": 3,
     "description": "Open attic wall and plant behind half wall.",
@@ -1698,7 +1729,7 @@ Uses the same `{ "sketch": { ... } }` and `{ "sketch": null }` body as the publi
 
 `POST /api/submissions/admin/strats/{id}/approve`
 
-Approval transactionally creates the public strategy and its category/operator relations, copies the complete typed sketch, and removes the pending row. Layout ID, element IDs/types, operator roles, coordinates, scale, rotation, and notes are preserved.
+Approval validates the pending video URL, content invariant, and timecode coupling, then transactionally creates the public strategy and its category/operator relations. It copies `startSec`/`endSec` and the complete typed sketch before removing the pending row. Layout ID, element IDs/types, operator roles, coordinates, scale, rotation, and notes are preserved. Invalid legacy pending content returns `400 Bad Request` and remains pending.
 
 Response `200 OK`:
 

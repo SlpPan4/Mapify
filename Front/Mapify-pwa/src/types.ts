@@ -53,7 +53,9 @@ export interface Operator {
 export interface StratSummary {
   id: number
   name: string
-  videoUrl: string
+  videoUrl: string | null
+  startSec?: number | null
+  endSec?: number | null
   description: string
   map: GameMap
   bombsite: Bombsite | null
@@ -66,7 +68,9 @@ export interface StratSummary {
 export interface StratDetail {
   id: number
   name: string
-  videoUrl: string
+  videoUrl: string | null
+  startSec?: number | null
+  endSec?: number | null
   description: string
   map: GameMap
   bombsite: Bombsite | null
@@ -85,7 +89,7 @@ export interface ApiResponse<T> {
 
 export interface StratSubmissionPayload {
   name: string
-  videoUrl: string
+  videoUrl: string | null
   mapId: number
   bombsiteId: number | null
   description: string

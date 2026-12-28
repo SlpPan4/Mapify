@@ -110,7 +110,11 @@ function handleReject() {
 
         <div v-if="submission.videoUrl">
           <div class="text-[10px] font-mono text-[#9CA3AF] uppercase tracking-widest mb-2">Video Reference</div>
-          <VideoPlayer :url="submission.videoUrl" />
+          <VideoPlayer
+            :url="submission.videoUrl"
+            :start-sec="submission.startSec"
+            :end-sec="submission.endSec"
+          />
           <a
             :href="submission.videoUrl"
             target="_blank"

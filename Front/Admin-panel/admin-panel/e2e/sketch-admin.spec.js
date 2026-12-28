@@ -31,6 +31,8 @@ test('strategy editing sends explicit side and matching relations in one request
   expect(page.apiState.captured.patches).toEqual([{
     name: 'Published setup',
     videoUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXx4',
+    startSec: null,
+    endSec: null,
     mapName: 'Oregon',
     bombsiteId: 101,
     description: 'Published plan',

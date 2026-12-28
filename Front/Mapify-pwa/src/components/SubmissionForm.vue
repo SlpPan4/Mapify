@@ -83,13 +83,14 @@ function onSideChange(event: Event) {
 function validateStrat(): string | null {
   if (!draft.name.trim()) return 'A strategy name is required.'
   if (draft.mapId === null) return 'Please choose an official map.'
-  if (!draft.videoUrl.trim()) return 'A video link is required.'
   if (!draft.side) return 'Please choose the strategy side.'
-  try {
-    const url = new URL(draft.videoUrl.trim())
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error()
-  } catch {
-    return 'Enter a complete video URL starting with http:// or https://.'
+  if (draft.videoUrl.trim()) {
+    try {
+      const url = new URL(draft.videoUrl.trim())
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error()
+    } catch {
+      return 'Enter a complete video URL starting with http:// or https://.'
+    }
   }
   const sides = new Set<Side>()
   for (const id of draft.categoryIds) {
@@ -121,7 +122,7 @@ async function sendStrat() {
   try {
     await submitStrat({
       name: draft.name.trim(),
-      videoUrl: draft.videoUrl.trim(),
+      videoUrl: draft.videoUrl.trim() || null,
       mapId: draft.mapId as number,
       bombsiteId: draft.bombsiteId,
       description: draft.description.trim(),
@@ -215,7 +216,7 @@ async function sendCategory() {
         </div>
 
         <div class="form-field">
-          <label for="sub-video">Video link *</label>
+          <label for="sub-video">Video link (optional)</label>
           <input
             id="sub-video"
             v-model="draft.videoUrl"

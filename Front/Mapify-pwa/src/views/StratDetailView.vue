@@ -122,7 +122,12 @@ watch(stratId, load, { immediate: true })
         </span>
       </div>
 
-      <VideoPlayer v-if="strat.videoUrl" :url="strat.videoUrl" />
+      <VideoPlayer
+        v-if="strat.videoUrl"
+        :url="strat.videoUrl"
+        :start-sec="strat.startSec"
+        :end-sec="strat.endSec"
+      />
 
       <div v-if="strat.sketch" class="card sketch-public-card">
         <h2 style="margin-top: 0">Sketch</h2>

@@ -165,6 +165,10 @@ public class SubmissionsController : ControllerBase
 
             return Ok(ApiResponse.Success(new { stratId }, "Strategy submission approved"));
         }
+        catch (ValidationException ex)
+        {
+            return BadRequest(ApiResponse.BadRequest(ex.Message));
+        }
         catch (Exception)
         {
             return BadRequest(ApiResponse.BadRequest("Error approving strategy submission"));

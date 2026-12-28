@@ -70,10 +70,12 @@ public class SubmissionService
         if (operators.Any(op => op.Side != side))
             throw new ValidationException($"All selected operators must belong to {side}");
         await _sketchService.Validate(request.Sketch, request.MapId);
+        string videoUrl = InputValidator.NormalizeVideoUrl(request.VideoUrl);
+        InputValidator.ValidateStrategyContent(videoUrl, request.Description, request.Sketch, request.StartSec, request.EndSec);
 
         StratSubmission submission = new StratSubmission(
             request.Name,
-            request.VideoUrl,
+            videoUrl,
             request.MapId,
             side,
             request.Description,
@@ -81,7 +83,9 @@ public class SubmissionService
             operatorIds,
             request.BombsiteId)
         {
-            Sketch = request.Sketch
+            Sketch = request.Sketch,
+            StartSec = request.StartSec,
+            EndSec = request.EndSec
         };
 
         return await _db.AddPendingStratSubmission(submission);
@@ -138,6 +142,17 @@ public class SubmissionService
     /// <returns>The ID of the approved strategy if found; otherwise, null.</returns>
     public async Task<int?> ApproveStratSubmission(int id)
     {
+        StratSubmission? submission = await GetPendingStratSubmission(id);
+        if (submission is null)
+            return null;
+
+        InputValidator.ValidateVideoUrl(submission.VideoUrl);
+        InputValidator.ValidateStrategyContent(
+            submission.VideoUrl,
+            submission.Description,
+            submission.Sketch,
+            submission.StartSec,
+            submission.EndSec);
         return await _db.ApprovePendingStratSubmission(id);
     }
 

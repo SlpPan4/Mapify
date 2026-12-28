@@ -59,7 +59,7 @@ function initialState() {
       categoryIds: [],
       operatorIds: [],
     }],
-    captured: { pendingSketches: [], publishedSketches: [], uploads: [], patches: [] },
+    captured: { pendingSketches: [], publishedSketches: [], uploads: [], patches: [], creates: [] },
   }
 }
 
@@ -87,6 +87,11 @@ async function installMock(page, state) {
     if (path === '/api/maps') return respond(state.maps.map(({ activeLayout, ...map }) => map))
     if (path === '/api/maps/1') return respond({ ...state.maps[0], bombsites: [{ id: 101, mapId: 1, name: 'Site A' }] })
     if (path === '/api/strats/summary') return respond([state.strat])
+    if (path === '/api/strats' && request.method() === 'POST') {
+      const body = request.postDataJSON()
+      state.captured.creates.push(body)
+      return respond({ stratId: 2 }, 201)
+    }
     if (path === '/api/strats/1' && request.method() === 'GET') return respond(state.strat)
     if (path === '/api/strats/1' && request.method() === 'PATCH') {
       const body = request.postDataJSON()
