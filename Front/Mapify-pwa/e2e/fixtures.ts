@@ -191,8 +191,10 @@ async function installApiMock(page: Page): Promise<CapturedSubmissions> {
   let nextSubmissionId = 1000
 
   // A registered service worker would serve cached API responses while
-  // "offline" and make offline tests non-deterministic — block it.
-  await page.context().route(/\/(dev-)?sw\.js(\?|$)/, (route) => route.abort())
+  // "offline" and make offline tests non-deterministic — install an empty one.
+  await page.context().route(/\/(dev-)?sw\.js(\?|$)/, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/javascript', body: '// Test service worker' }),
+  )
 
   // Note: '**/api/**' would also match the frontend source file
   // /src/api/client.ts in dev mode — only paths rooted at /api are mocked.

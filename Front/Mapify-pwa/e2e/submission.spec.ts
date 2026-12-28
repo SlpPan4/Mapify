@@ -60,19 +60,28 @@ test('a submission without a bombsite is blocked by native validation', async ({
   expect(api.strats).toHaveLength(0)
 })
 
-test('a missing side and video link have understandable validation', async ({ page, api }) => {
+test('a missing side has understandable validation', async ({ page, api }) => {
   await openSubmit(page)
-  await page.locator('#sub-name').fill('Incomplete strat')
-  await page.locator('#sub-map').selectOption({ label: 'Oregon' })
-  await page.locator('#sub-bombsite').selectOption({ label: 'B Laundry Room / B Supply Room' })
-  await page.locator('#sub-side').selectOption('Attack')
-  await page.getByRole('button', { name: 'Submit strategy for review' }).click()
-  await expect(stratForm(page).locator('.form-error')).toContainText('A video link is required')
-  await page.locator('#sub-video').fill('https://www.youtube.com/watch?v=dQw4w9WgXx4')
+  await fillValidStrategy(page)
   await page.locator('#sub-side').selectOption('')
   await page.getByRole('button', { name: 'Submit strategy for review' }).click()
   await expect(page.locator('#sub-side')).toHaveJSProperty('validationMessage', 'Please select an item in the list.')
   expect(api.strats).toHaveLength(0)
+})
+
+test('a description-only submission sends a null video URL', async ({ page, api }) => {
+  await openSubmit(page)
+  await fillValidStrategy(page)
+  await page.locator('#sub-video').fill('')
+  await page.locator('#sub-description').fill('Written plan without a video')
+  await page.getByRole('button', { name: 'Submit strategy for review' }).click()
+
+  await expect(stratForm(page).locator('.form-success')).toContainText('submitted for review')
+  expect(api.strats).toHaveLength(1)
+  expect(api.strats[0]).toMatchObject({
+    videoUrl: null,
+    description: 'Written plan without a video',
+  })
 })
 
 test('a malformed video URL is rejected with browser validation', async ({ page, api }) => {
